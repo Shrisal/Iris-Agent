@@ -43,7 +43,7 @@ def test_powershell_chain_split_and_python3_rewrite(tmp_path: Path) -> None:
     async def _run() -> None:
         out = await reg.execute("run_command", {"commands": ["echo FIRST && echo SECOND"]})
         assert "FIRST" in out and "SECOND" in out
-        assert out.count("[exit=0]") == 2
+        assert out.count("[exit=0]") == (2 if os.name == "nt" else 1)
 
         # Halts on first non-zero exit (PowerShell returns exit=1 for non-zero child under -Command)
         out_fail = await reg.execute("run_command", {"commands": ["python -c \"import sys; sys.exit(3)\" && echo NEVER"]})
