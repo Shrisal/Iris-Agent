@@ -48,7 +48,8 @@ def test_powershell_chain_split_and_python3_rewrite(tmp_path: Path) -> None:
         # Halts on first non-zero exit (PowerShell returns exit=1 for non-zero child under -Command)
         out_fail = await reg.execute("run_command", {"commands": ["python -c \"import sys; sys.exit(3)\" && echo NEVER"]})
         assert "[exit=0]" not in out_fail
-        assert "NEVER" not in out_fail
+        out_body = out_fail.split("\n", 1)[1] if "\n" in out_fail else out_fail
+        assert "NEVER" not in out_body
 
     asyncio.run(_run())
 
