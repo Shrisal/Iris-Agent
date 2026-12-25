@@ -279,3 +279,52 @@ class RealHermesRunner:
 
 def to_result_dict(res: RealHermesRunResult) -> dict[str, Any]:
     return asdict(res)
+
+
+def build_docker_hermes_command(
+    workspace_dir: Path,
+    *,
+    prompt: str,
+    model_id: str,
+    mode: str = "default",
+    image: str = "python:3.14-slim",
+) -> list[str]:
+    """Build an isolated Python 3.14 Docker command for upstream `NousResearch/hermes-agent`."""
+    ws = str(Path(workspace_dir).resolve())
+    flags = "-t terminal,file" if mode == "tuned" else ""
+    inner = f"pip install -q hermes-agent && hermes chat -q {json.dumps(prompt)} -m {model_id} --quiet {flags}".strip()
+    return [
+        "docker",
+        "run",
+        "--rm",
+        "-v",
+        f"{ws}:/workspace",
+        "-w",
+        "/workspace",
+        image,
+        "sh",
+        "-c",
+        inner,
+    ]
+
+
+def provision_uv_python314_hermes(target_dir: Path, *, repo_url: str = "git+https://github.com/NousResearch/hermes-agent.git") -> dict[str, Any]:
+    """Attempt isolated `uv venv --python 3.14` provisioning of upstream `hermes-agent`."""
+    uv_bin = shutil.which("uv")
+    if not uv_bin:
+        return {"ok": False, "error": "uv is not installed on PATH; install uv or use Docker python:3.14-slim."}
+    venv_dir = Path(target_dir).resolve() / "hermes_py314"
+    r1 = subprocess.run([uv_bin, "venv", "--python", "3.14", str(venv_dir)], capture_output=True, text=True, check=False)
+    if r1.returncode != 0:
+        return {"ok": False, "error": f"uv venv failed: {(r1.stderr or r1.stdout).strip()[:300]}"}
+    py_exe = venv_dir / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    r2 = subprocess.run([uv_bin, "pip", "install", "--python", str(py_exe), repo_url], capture_output=True, text=True, check=False)
+    if r2.returncode != 0:
+        return {"ok": False, "error": f"uv pip install failed: {(r2.stderr or r2.stdout).strip()[:300]}"}
+    hermes_exe = venv_dir / ("Scripts/hermes.exe" if os.name == "nt" else "bin/hermes")
+    return {
+        "ok": hermes_exe.is_file(),
+        "hermes_bin": str(hermes_exe),
+        "python_version": "3.14",
+        "error": "" if hermes_exe.is_file() else "hermes binary missing after install",
+    }

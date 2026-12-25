@@ -42,7 +42,9 @@ def test_web_ui_routes_and_token_auth(tmp_path: Path) -> None:
         hdrs = {"Authorization": "Bearer secret-tok"}
         code_st, _, body_st = await ui.handle_api("GET", "/api/status", headers=hdrs)
         assert code_st == 200
-        assert json.loads(body_st)["version"] == "1.0.0"
+        from harness import __version__
+
+        assert json.loads(body_st)["version"] == __version__
 
         code_ch, _, body_ch = await ui.handle_api(
             "POST", "/api/chat", body_bytes=json.dumps({"prompt": "hi"}).encode("utf-8"), headers=hdrs

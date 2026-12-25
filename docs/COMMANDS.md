@@ -12,10 +12,14 @@
 | `iris provider [list\|set <p> [m]\|set-key <p> <k>]` | List all 28 providers, switch active provider, or save API key |
 | `iris sessions [list\|show\|export\|delete]` | Manage saved sessions |
 | `iris skills [list\|show\|search\|import-hermes]` | Manage `SKILL.md` playbooks |
-| `iris mcp [list\|add\|remove\|test\|import]` | Manage zero-bloat lazy MCP servers (`stdio` + HTTP/SSE) |
+| `iris mcp [list\|add\|remove\|test\|import\|catalog\|install]` | Manage zero-bloat lazy MCP servers & 50-server curated catalog |
+| `iris plugin [list\|search\|catalog\|install\|install-skill\|remove\|verify]` | Manage 26 built-in & commit-pinned plugins (`iris-lock.json`) |
 | `iris acp [--http] [--port 8790]` | Start Agent Client Protocol (ACP) IDE server (Zed/VS Code/Neovim/JetBrains) |
-| `iris ui [--host 127.0.0.1] [--port 8788] [--token ...]` | Start zero-Electron responsive local/mobile Web dashboard |
-| `iris auth google [status\|login\|logout]` | Manage Google Gemini API key, OAuth token, or gcloud ADC |
+| `iris ui [--host 127.0.0.1] [--port 8788] [--token ...] [--qr]` | Start zero-Electron responsive local/mobile Web dashboard |
+| `iris desktop [--port 8788]` | Open lightweight native OS WebView window wrapping `iris ui` |
+| `iris auth [google status\|login\|logout \| set <ENV> <SECRET>]` | Manage Google OAuth/ADC & OS Keychain credentials |
+| `iris trace export --format openai-sft\|sharegpt\|dpo\|atropos` | Export secret-redacted RL & fine-tuning JSONL trajectories |
+| `iris security-check` | Run `<3s` containment, secret-scrubbing, SSRF & billing self-audit |
 | `iris evolve [--draft] [--prune] [--graduate <name>]` | Draft skills, prune stale memory, and graduate `CompiledTool` plugins |
 | `iris export-hermes [--dest <dir>]` | Export Iris `SKILL.md` playbooks to Hermes format |
 | `iris cron [list\|add\|remove\|run\|tick\|daemon\|install\|uninstall\|history]` | Manage budget-capped natural-language scheduled jobs |

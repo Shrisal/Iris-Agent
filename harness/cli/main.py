@@ -172,7 +172,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_chat.add_argument("--tui", action="store_true", default=None, help="Force rich terminal UI")
     p_chat.add_argument("--no-tui", action="store_true", help="Use plain streaming REPL")
     p_chat.add_argument("--approval", default=None, choices=["auto-safe", "smart", "manual", "strict-ci", "strict", "normal", "yolo"])
-    p_chat.add_argument("--sandbox", default=None, choices=["local", "docker", "wsl2"])
+    p_chat.add_argument("--sandbox", default=None, choices=["local", "docker", "wsl2", "ssh", "modal", "e2b"])
+    p_chat.add_argument("--budget", default=None, choices=["standard", "high", "unlimited"])
     p_chat.add_argument("--voice", action="store_true", help="Show voice I/O readiness on startup")
 
     # setup
@@ -220,7 +221,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     # mcp
     p_mcp = sub.add_parser("mcp", help="Manage zero-bloat lazy MCP servers")
-    p_mcp.add_argument("action", nargs="?", default="list", choices=["list", "add", "remove", "test", "import"])
+    p_mcp.add_argument("action", nargs="?", default="list", choices=["list", "add", "remove", "test", "import", "catalog", "install"])
     p_mcp.add_argument("mcp_name", nargs="?", default="")
     p_mcp.add_argument("mcp_target", nargs="*", default=[])
     p_mcp.add_argument("--transport", default="", choices=["", "stdio", "http", "sse"])
@@ -246,12 +247,33 @@ def build_parser() -> argparse.ArgumentParser:
     p_ui.add_argument("--host", default="127.0.0.1")
     p_ui.add_argument("--port", type=int, default=8788)
     p_ui.add_argument("--token", default="", help="Optional Bearer/?token= auth for LAN/Tailscale access")
+    p_ui.add_argument("--qr", action="store_true", help="Display mobile/LAN QR pairing card")
     p_ui.add_argument("-w", "--workspace", default=None)
 
-    # auth (Google OAuth / ADC / API key)
-    p_auth = sub.add_parser("auth", help="Manage direct provider authentication (e.g. Google OAuth/ADC)")
-    p_auth.add_argument("auth_provider", choices=["google"])
-    p_auth.add_argument("auth_action", nargs="?", default="status", choices=["status", "login", "logout"])
+    # desktop (zero-Electron native window wrapper)
+    p_desk = sub.add_parser("desktop", help="Open lightweight native OS WebView window wrapping iris ui")
+    p_desk.add_argument("--port", type=int, default=8788)
+
+    # plugin (commit-pinned plugin registry + 26 built-ins + agentskills.io)
+    p_plug = sub.add_parser("plugin", aliases=["plugins"], help="Manage commit-pinned lazy plugins & agentskills.io packages")
+    p_plug.add_argument("plugin_action", nargs="?", default="list", choices=["list", "search", "catalog", "install", "remove", "verify", "install-skill"])
+    p_plug.add_argument("plugin_arg", nargs="?", default="")
+    p_plug.add_argument("--commit", default="")
+
+    # trace (RL / fine-tuning trajectory exporter)
+    p_tr = sub.add_parser("trace", help="Export secret-redacted trajectories to SFT/ShareGPT/DPO/Atropos JSONL")
+    p_tr.add_argument("trace_action", nargs="?", default="export", choices=["export"])
+    p_tr.add_argument("--format", dest="trace_fmt", default="openai-sft", choices=["openai-sft", "sharegpt", "dpo", "atropos"])
+    p_tr.add_argument("--out", default="iris_traces.jsonl")
+
+    # security-check (<3s self-audit)
+    sub.add_parser("security-check", help="Run <3s containment, secret-scrubbing, SSRF, injection & billing self-audit")
+
+    # auth (Google OAuth / ADC / API key + OS Keychain set)
+    p_auth = sub.add_parser("auth", help="Manage provider auth (Google OAuth/ADC & OS Keychain)")
+    p_auth.add_argument("auth_provider", choices=["google", "set"])
+    p_auth.add_argument("auth_action", nargs="?", default="status")
+    p_auth.add_argument("auth_secret", nargs="?", default="")
     p_auth.add_argument("--api-key", default="")
     p_auth.add_argument("--access-token", default="")
     p_auth.add_argument("--adc-path", default="")
@@ -319,6 +341,11 @@ def _known_commands() -> set[str]:
         "mcp",
         "acp",
         "ui",
+        "desktop",
+        "plugin",
+        "plugins",
+        "trace",
+        "security-check",
         "auth",
         "evolve",
         "export-hermes",
@@ -342,19 +369,78 @@ def _known_commands() -> set[str]:
 
 
 def _run_ui(args: argparse.Namespace) -> int:
+    from harness.ui.desktop import render_pairing_qr
     from harness.ui.server import IrisWebUI
 
     ws = Path(args.workspace).expanduser() if args.workspace else None
     app = HarnessApp(workspace_dir=ws)
     ui = IrisWebUI(app, host=args.host, port=args.port, auth_token=args.token)
+    if getattr(args, "qr", False):
+        tok_q = f"?token={args.token}" if args.token else ""
+        print(render_pairing_qr(f"http://{args.host}:{args.port}/{tok_q}"))
     asyncio.run(ui.serve_forever())
+    return 0
+
+
+def _run_plugin(args: argparse.Namespace) -> int:
+    from harness.plugins.manager import PluginManager
+
+    cm = ConfigManager()
+    pm = PluginManager(cm.home)
+    act = args.plugin_action
+    try:
+        if act in ("list", "catalog"):
+            items = pm.list_plugins()
+            for p in items:
+                print(f"- {p['name']:20s} [{p['category']:12s}] ({p['source']}) {p['description']}")
+            return 0
+        if act == "search":
+            for p in pm.search(args.plugin_arg):
+                print(f"- {p['name']:20s} [{p['category']:12s}] {p['description']}")
+            return 0
+        if act == "install":
+            m = pm.install_local_plugin(args.plugin_arg, commit_sha=args.commit)
+            print(json.dumps(m.to_dict(), indent=2))
+            return 0
+        if act == "install-skill":
+            res = pm.install_agentskill(args.plugin_arg, commit_sha=args.commit)
+            print(json.dumps(res, indent=2))
+            return 0
+        if act == "remove":
+            ok = pm.remove_plugin(args.plugin_arg)
+            print(f"Removed '{args.plugin_arg}'." if ok else f"Plugin '{args.plugin_arg}' not found.")
+            return 0 if ok else 1
+        if act == "verify":
+            res = pm.verify_lockfile()
+            print(json.dumps(res, indent=2))
+            return 0 if res["ok"] else 1
+    finally:
+        pm.close()
+    return 0
+
+
+def _run_trace(args: argparse.Namespace) -> int:
+    from harness.telemetry.trace_export import TraceExporter
+
+    app = HarnessApp()
+    exp = TraceExporter(app.store)
+    res = exp.export(args.trace_fmt, args.out)
+    print(json.dumps(res, indent=2))
     return 0
 
 
 def _run_auth(args: argparse.Namespace) -> int:
     from harness.router.google_auth import clear_google_auth, detect_google_auth, save_google_auth
+    from harness.security.keychain import KeychainStore
 
     cm = ConfigManager()
+    if args.auth_provider == "set":
+        if not args.auth_action or not args.auth_secret:
+            print("Usage: iris auth set <ENV_NAME> <SECRET>", file=sys.stderr)
+            return 2
+        res = KeychainStore(cm.env_path).set_secret(args.auth_action, args.auth_secret)
+        print(json.dumps(res, indent=2))
+        return 0
     act = args.auth_action
     if act == "status":
         print(json.dumps(detect_google_auth(cm.home).to_dict(), indent=2))
@@ -532,6 +618,22 @@ def _run_mcp(args: argparse.Namespace, app: HarnessApp) -> int:
         res = asyncio.run(app.mcp_manager.test_server(args.mcp_name))
         print(json.dumps(res, indent=2))
         return 0 if res.get("ok") else 1
+    if act == "catalog":
+        from harness.mcp.catalog import search_mcp_catalog
+
+        for item in search_mcp_catalog(args.mcp_name):
+            print(f"- {item['slug']:16s} [{item['transport']}] {item['desc']}")
+        return 0
+    if act == "install":
+        from harness.mcp.catalog import build_config_from_catalog
+
+        cfg = build_config_from_catalog(args.mcp_name)
+        if cfg is None:
+            print(f"Unknown MCP catalog slug '{args.mcp_name}'. Run `iris mcp catalog`.", file=sys.stderr)
+            return 1
+        path = app.mcp_config_store.add_server(cfg)
+        print(f"Installed MCP server '{cfg.name}' ({cfg.transport}) to {path}")
+        return 0
     if act == "import":
         imported, sources = import_external_mcp_configs(args.source)
         if not imported:
@@ -588,6 +690,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "chat":
         ws = Path(args.workspace).expanduser() if args.workspace else None
         app = HarnessApp(workspace_dir=ws, session_id=args.session, model_override=args.model)
+        if getattr(args, "budget", None) == "unlimited":
+            app.config.unlimited_budget = True
+            app.config.single_task_cap_usd = 100.0
+            app.config.daily_cap_usd = 1_000.0
+            app.config.monthly_hard_cap_usd = 10_000.0
+        elif getattr(args, "budget", None) == "high":
+            app.config.single_task_cap_usd = 1.0
+            app.config.daily_cap_usd = 10.0
+            app.config.monthly_hard_cap_usd = 100.0
         if args.session:
             app.load_session(args.session)
         if args.prompt:
@@ -607,6 +718,21 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _run_acp(args)
     if args.command == "ui":
         return _run_ui(args)
+    if args.command == "desktop":
+        from harness.ui.desktop import launch_desktop_window
+
+        print(f"Launching Iris Desktop window -> {launch_desktop_window(f'http://127.0.0.1:{args.port}/')}")
+        return 0
+    if args.command in ("plugin", "plugins"):
+        return _run_plugin(args)
+    if args.command == "trace":
+        return _run_trace(args)
+    if args.command == "security-check":
+        from harness.security.audit import run_security_self_audit
+
+        res = run_security_self_audit(Path.cwd())
+        print(json.dumps(res, indent=2))
+        return 0 if res["ok"] else 1
     if args.command == "auth":
         return _run_auth(args)
     if args.command == "evolve":

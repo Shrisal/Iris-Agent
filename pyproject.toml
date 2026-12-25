@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "iris-agent"
-version = "1.0.0"
+version = "1.1.0"
 description = "Iris Agent — token-efficient multi-model AI agent harness with configurable budget guardrails and 4-layer local knowledge engine"
 readme = "README.md"
 license = { text = "MIT" }
@@ -30,11 +30,19 @@ ui = []
 voice = [
     "faster-whisper>=1.0.0",
 ]
+cloud-sandbox = [
+    "modal>=0.64.0",
+    "e2b>=1.0.0",
+]
+keychain = [
+    "keyring>=25.0.0",
+]
 all = [
     "colorama>=0.4.6",
     "Pygments>=2.17.0",
     "playwright>=1.48.0",
     "faster-whisper>=1.0.0",
+    "keyring>=25.0.0",
 ]
 
 [project.scripts]

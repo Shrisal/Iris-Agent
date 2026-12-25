@@ -1,0 +1,23 @@
+name: Security Audit
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  security-check:
+    name: Iris Security Self-Audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install package
+        run: pip install -e ".[dev]"
+      - name: Run Iris security self-audit
+        run: iris security-check
+      - name: Run security & sandbox tests
+        run: python -m pytest -q tests/test_security_and_evolve.py tests/test_v31_remote_trace_and_security.py

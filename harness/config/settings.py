@@ -35,7 +35,8 @@ class HarnessConfig:
     max_request_fee: float = 0.0
     max_image_fee: float = 0.0
 
-    # Persistent Spend Ledger circuit breakers ($10.00/year conservation budget)
+    # Persistent Spend Ledger circuit breakers (configurable; set unlimited_budget=True to lift caps)
+    unlimited_budget: bool = False
     single_task_cap_usd: float = 0.05
     daily_cap_usd: float = 0.25
     monthly_soft_warn_usd: float = 0.75

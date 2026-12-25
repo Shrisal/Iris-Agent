@@ -1,31 +1,24 @@
-# Reproducing Iris Agent `v0.5.0` Benchmarks
+# Reproducing Iris Agent `v1.1.0` Benchmarks
 
-This document provides exact 1-command reproduction steps for all three `v0.5.0` benchmark tracks:
+This document provides exact 1-command reproduction steps for all Iris Agent benchmark suites:
 
-1. **BFCL Multi-Turn Mini (`--track bfcl`)** — 8 deterministic multi-turn coding & data tool-calling tasks (`benchmarks/data/bfcl_mini.json`).
-2. **Real `NousResearch/hermes-agent` (`--track real-hermes`)** — Head-to-head against the actual installed `hermes` CLI in *both* `default` mode and `tuned` mode (prompt caching ON + non-coding toolsets disabled).
-3. **Local 12GB-VRAM Hardware Track (`--track local-vram`)** — Ollama on local GPU hardware measuring VRAM-resident `num_ctx`, tokens/sec, and pass rate.
+1. **SWE-bench Verified Mini (`run_swebench_mini`)** — Standardized bug-resolution tasks with deterministic unit-test verification (`benchmarks/data/swebench_mini.json`).
+2. **BFCL Multi-Turn Mini & 50-MCP Scaling (`--track bfcl`)** — Multi-turn coding/data tasks (`benchmarks/data/bfcl_mini.json`) plus Turn-1 schema token scaling at 50 connected MCP tools.
+3. **Isolated Python 3.14 Upstream `NousResearch/hermes-agent` (`--track real-hermes`)** — Runs upstream `hermes-agent` via `uv venv --python 3.14` or `docker run python:3.14-slim` (`build_docker_hermes_command` / `provision_uv_python314_hermes`) in both Default and Expert-Tuned modes.
+4. **Local Hardware Track (`--track local-vram`)** — Adaptive Ollama/vLLM/llama.cpp GPU profiling across Edge, Workstation, and Server tiers.
 
 ## Quickstart
 
-```powershell
+```bash
 # Run all available tracks and export redacted trajectories + SHA-256 manifest
 python -m benchmarks.reproduce_v05 --track all --model qwen/qwen3-235b-a22b-2507 --cap-usd 0.15
 
-# Run a single track
-python -m benchmarks.reproduce_v05 --track local-vram
-python -m benchmarks.reproduce_v05 --track bfcl --bfcl-limit 8
-python -m benchmarks.reproduce_v05 --track real-hermes --hermes-bin path/to/hermes
+# Run 50-MCP scaling + SWE-bench Mini
+python -c "import asyncio, os, tempfile; from pathlib import Path; from benchmarks.public_eval_adapter import measure_50mcp_turn1_schema_tokens, run_swebench_mini; print(measure_50mcp_turn1_schema_tokens()); print(asyncio.run(run_swebench_mini(Path(tempfile.mkdtemp()), model_id='qwen/qwen3-235b-a22b-2507', api_key=os.environ['OPENROUTER_API_KEY'])))"
 ```
-
-## Outputs
-
-- `benchmark_arena/results/SCORECARD_v05.md` — Markdown comparison scorecard
-- `benchmark_arena/results/trajectory_v05_*.json` — Secret-redacted raw trajectories
-- `benchmark_arena/results/MANIFEST_v05.sha256` — SHA-256 verification digests
 
 ## Security & Budget Guarantees
 
 - All trajectories pass through `SecretRedactor` before writing to disk.
-- Every cloud API run enforces `SpendLedger` dollar caps (`--cap-usd`).
-- All tasks run in isolated temporary directories (`tempfile.TemporaryDirectory`) and separate `HERMES_HOME` folders.
+- Every cloud run enforces `SpendLedger` dollar caps (`--cap-usd`).
+- All tasks execute in isolated temporary directories and separate `HERMES_HOME` folders.

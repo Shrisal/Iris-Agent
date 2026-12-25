@@ -35,11 +35,12 @@ def test_compute_local_tuning_tiers() -> None:
 def test_apply_tuning_and_doctor_report(tmp_path: Path) -> None:
     cm = ConfigManager(iris_home=tmp_path / ".iris")
     profile = HardwareProfile(
-        os_name="Windows",
-        gpu_name="NVIDIA GeForce RTX 5070",
+        os_name="Linux",
+        hardware_tier="workstation",
+        gpu_name="Workstation GPU",
         gpu_vendor="nvidia",
-        vram_total_mb=12_227,
-        vram_free_mb=11_900,
+        vram_total_mb=16_384,
+        vram_free_mb=15_500,
         ram_total_mb=32_768,
         recommended_num_ctx=16_384,
         recommended_fold_threshold=8_192,
@@ -53,7 +54,7 @@ def test_apply_tuning_and_doctor_report(tmp_path: Path) -> None:
     assert cfg.fold_threshold_tokens == 8_192
 
     report = format_doctor_hardware_report(profile)
-    assert "RTX 5070" in report and "16384" in report
+    assert "Workstation GPU" in report and "16384" in report and "workstation" in report
 
 
 def test_ollama_client_passes_configured_num_ctx(tmp_path: Path) -> None:

@@ -1,4 +1,4 @@
-"""Local 12GB-VRAM hardware benchmark track (Ollama + GPU telemetry)."""
+"""Local GPU/Ollama hardware benchmark track (scale-agnostic telemetry)."""
 
 from __future__ import annotations
 
@@ -205,10 +205,10 @@ async def run_local_vram_benchmark(
 
 
 def format_local_vram_markdown(report: dict[str, Any]) -> str:
-    """Render a compact Markdown summary table for the 12GB-VRAM Ollama track."""
+    """Render a compact Markdown summary table for the local Ollama benchmark track."""
     gpu = report.get("gpu") or {}
     lines = [
-        "### Local 12GB-VRAM Hardware Track (Ollama)",
+        "### Local Hardware Benchmark Track (Ollama)",
         "",
         f"- **GPU:** {gpu.get('name') or 'N/A'} ({gpu.get('vram_total_mb', 0)} MiB VRAM)",
         f"- **Recommended `num_ctx`:** `{report.get('recommended_num_ctx', 8192)}`",

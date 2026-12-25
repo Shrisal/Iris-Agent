@@ -1,4 +1,4 @@
-"""Hardware-aware local model auto-tuner (`iris doctor --tune` & smart `num_ctx`)."""
+"""Scale-agnostic adaptive hardware & cloud endpoint profiler (`iris doctor --tune`)."""
 
 from __future__ import annotations
 
@@ -20,9 +20,10 @@ _LOCAL_SERVER_ENDPOINTS: tuple[tuple[str, str, str], ...] = (
 
 @dataclass
 class HardwareProfile:
-    """Detected GPU/RAM capabilities and VRAM-safe local-LLM tuning settings."""
+    """Detected compute capabilities and adaptive context/folding recommendations."""
 
     os_name: str
+    hardware_tier: str = "edge"  # "edge" | "workstation" | "server" | "cloud"
     gpu_name: str = ""
     gpu_vendor: str = "none"  # "nvidia" | "apple" | "amd" | "intel" | "none"
     vram_total_mb: int = 0
@@ -38,23 +39,47 @@ class HardwareProfile:
 
 
 def compute_local_tuning(vram_total_mb: int) -> tuple[int, int, list[str]]:
-    """Return `(recommended_num_ctx, recommended_fold_threshold, recommended_models)` for VRAM size."""
+    """Return `(recommended_num_ctx, recommended_fold_threshold, recommended_models)` across all tiers."""
+    tier, ctx, fold, models = compute_tier_and_tuning(vram_total_mb)
+    _ = tier
+    return ctx, fold, models
+
+
+def compute_tier_and_tuning(vram_total_mb: int) -> tuple[str, int, int, list[str]]:
+    """Scale-agnostic adaptive tiering: Edge (4-8GB) -> Workstation (12-32GB) -> Server (48-192GB+)."""
     if vram_total_mb < 10_000:
         return (
+            "edge",
             8_192,
             4_096,
             ["qwen2.5-coder:7b", "llama3.1:8b"],
         )
     if vram_total_mb < 18_000:
         return (
+            "workstation",
             16_384,
             8_192,
             ["qwen2.5-coder:7b", "qwen2.5-coder:14b-q4_K_M", "qwen3:8b"],
         )
+    if vram_total_mb < 40_000:
+        return (
+            "workstation",
+            32_768,
+            14_000,
+            ["qwen2.5-coder:14b", "qwen2.5-coder:32b-q4_K_M"],
+        )
+    if vram_total_mb < 96_000:
+        return (
+            "server",
+            65_536,
+            24_000,
+            ["qwen2.5-coder:32b", "deepseek-r1:32b"],
+        )
     return (
-        32_768,
-        14_000,
-        ["qwen2.5-coder:14b", "qwen2.5-coder:32b-q4_K_M"],
+        "server",
+        131_072,
+        24_000,
+        ["qwen3-coder:480b", "deepseek-v3"],
     )
 
 
@@ -145,7 +170,7 @@ def probe_local_servers(*, timeout_sec: float = 1.0) -> list[dict[str, Any]]:
 
 
 def detect_hardware(*, probe_servers: bool = True) -> HardwareProfile:
-    """Detect OS, GPU/VRAM, system RAM, local servers, and compute VRAM-safe tuning."""
+    """Detect OS, GPU/VRAM/Unified Memory, system RAM, and compute adaptive tuning."""
     sys_name = platform.system()
     gpu_name = ""
     gpu_vendor = "none"
@@ -177,10 +202,11 @@ def detect_hardware(*, probe_servers: bool = True) -> HardwareProfile:
             except OSError:
                 pass
 
-    rec_ctx, rec_fold, rec_models = compute_local_tuning(vram_total)
+    tier, rec_ctx, rec_fold, rec_models = compute_tier_and_tuning(vram_total)
     servers = probe_local_servers() if probe_servers else []
     return HardwareProfile(
         os_name=sys_name,
+        hardware_tier=tier,
         gpu_name=gpu_name,
         gpu_vendor=gpu_vendor,
         vram_total_mb=vram_total,
@@ -194,18 +220,20 @@ def detect_hardware(*, probe_servers: bool = True) -> HardwareProfile:
 
 
 def format_doctor_hardware_report(profile: HardwareProfile) -> str:
-    """Render concise hardware & local-LLM auto-tuning section for `iris doctor`."""
+    """Render concise scale-agnostic hardware & cloud profiler report for `iris doctor`."""
     gpu_str = (
         f"{profile.gpu_name} ({profile.vram_total_mb} MiB total, {profile.vram_free_mb} MiB free)"
         if profile.gpu_name
-        else "None detected (CPU mode)"
+        else "None detected (CPU / cloud mode)"
     )
     lines = [
         f"  OS:            {profile.os_name}",
+        f"  Profile tier:  {profile.hardware_tier}",
         f"  GPU/VRAM:      {gpu_str}",
         f"  System RAM:    {profile.ram_total_mb} MiB" if profile.ram_total_mb else "  System RAM:    unknown",
         f"  Smart num_ctx: {profile.recommended_num_ctx} (fold threshold: {profile.recommended_fold_threshold})",
         f"  Rec. models:   {', '.join(profile.recommended_models)}",
+        "  Cloud APIs:    128K-2M context supported (use --budget standard|high|unlimited)",
         "  Local servers:",
     ]
     for srv in profile.local_servers:
@@ -215,7 +243,7 @@ def format_doctor_hardware_report(profile: HardwareProfile) -> str:
 
 
 def apply_tuning_to_config(config_manager: Any, profile: HardwareProfile) -> dict[str, Any]:
-    """Persist VRAM-safe `num_ctx` and `fold_threshold_tokens` into `~/.iris/config.yaml`."""
+    """Persist adaptive `num_ctx` and `fold_threshold_tokens` into `~/.iris/config.yaml`."""
     config_manager.set("providers.ollama.num_ctx", int(profile.recommended_num_ctx), save=False)
     config_manager.set("session.fold_threshold_tokens", int(profile.recommended_fold_threshold), save=False)
     config_manager.save()
