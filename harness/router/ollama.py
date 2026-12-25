@@ -38,7 +38,7 @@ class OllamaClient:
                         model_id=name,
                         name=f"{name} (local Ollama)",
                         provider="ollama",
-                        context_length=8192,
+                        context_length=int(self.config.ollama_num_ctx),
                         prompt_cost=0.0,
                         completion_cost=0.0,
                         request_cost=0.0,
@@ -72,7 +72,10 @@ class OllamaClient:
                 "model": model.model_id,
                 "messages": [m.to_api_dict() for m in prepared],
                 "stream": False,
-                "options": {"num_predict": max_tokens},
+                "options": {
+                    "num_predict": max_tokens,
+                    "num_ctx": int(self.config.ollama_num_ctx),
+                },
             }
             t0 = time.perf_counter()
             resp = await http.post(f"{self._base}/api/chat", json=payload)

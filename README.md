@@ -1,6 +1,6 @@
 # Iris Agent
 
-**Iris Agent (`v0.5.0`)** is a token-efficient, multi-model AI agent harness with a **Zero-Bloat Lazy MCP Client**, **Lazy Compact-ARIA Browser Automation**, **Planner + Disposable Executor** loop, **4-Layer Local Knowledge Engine**, **Hermes-compatible CLI & `~/.iris` config**, rich **Terminal UI**, **cross-platform shell support**, and a **multi-platform messaging gateway**.
+**Iris Agent (`v0.7.0`)** is a token-efficient, multi-model AI agent harness with a **Zero-Bloat Lazy MCP Client**, **Lazy Compact-ARIA Browser Automation**, **IDE `iris acp` Server**, **Budget-Capped Natural-Language `iris cron`**, **12GB-VRAM Local Auto-Tuner (`iris doctor --tune`)**, **Planner + Disposable Executor** loop, **4-Layer Local Knowledge Engine**, **Hermes-compatible CLI & `~/.iris` config**, rich **Terminal UI**, **cross-platform shell support**, and a **multi-platform messaging gateway**.
 
 ## Iris Agent vs. `NousResearch/hermes-agent`
 
@@ -8,6 +8,9 @@
 | :--- | :--- | :--- |
 | **MCP Client (`stdio` + HTTP/SSE)** | **Built-in zero-dep, `0` Turn-1 schema tokens** (SQLite FTS5 lazy index + `iris mcp import`) | Supported (eager tool schemas in prompt) |
 | **Browser Automation** | **Lazy Compact-ARIA (`[eN]` refs, `0` Turn-1 tokens)** + 6-category `WebFirewall` | Supported (always-on schema bloat) |
+| **IDE Integration (`acp`)** | **`iris acp`** (`stdio` + HTTP) with `iris/xray`, `iris/undo`, `iris/budget`, `iris/model` | `hermes acp` |
+| **Scheduled Jobs (`cron`)** | **`iris cron` / `/schedule`** — natural language + **native Windows Task Scheduler** + per-job USD caps | POSIX/WSL2 cron |
+| **12GB-VRAM Local AI** | **`iris doctor --tune`** — auto-sets VRAM-safe `num_ctx` (`8K`/`16K`/`32K`), `ollama`/`lmstudio`/`llamacpp`/`vllm` | `64K` context floor |
 | **Context Efficiency** | Disposable Executor scratchpads + Observation Folding + Workspace X-Ray | Flat growing history (~12K–14K Turn-1 tokens) |
 | **Budget Guardrails** | Per-token/request/image `BillingFirewall` + persistent `SpendLedger` caps | Manual monitoring |
 | **Undo / Checkpoints** | Built-in `/undo` turn file-diff rollback | Manual git |

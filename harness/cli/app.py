@@ -671,6 +671,9 @@ class HarnessApp:
         if cmd == "mcp":
             return await self._handle_mcp(arg)
 
+        if cmd == "schedule":
+            return await self._handle_schedule(arg)
+
         if cmd == "pitfalls":
             items = self.pitfalls.list_pitfalls()
             if not items:
@@ -967,6 +970,53 @@ class HarnessApp:
             self.mcp_config_store.add_server(cfg)
             return f"Added MCP server '{name}' ({cfg.transport})."
         return "Usage: /mcp [list|add <name> <cmd-or-url>|remove <name>|test <name>|import [path]]"
+
+    async def _handle_schedule(self, arg: str) -> str:
+        import shlex
+
+        from harness.cron.runner import CronRunner
+        from harness.cron.store import CronStore
+
+        try:
+            parts = shlex.split(arg) if arg else []
+        except ValueError:
+            parts = arg.split()
+        sub = parts[0].lower() if parts else "list"
+        store = CronStore(self.config_manager.home / "cron.db")
+        runner = CronRunner(store, self.config_manager.home)
+        try:
+            if sub == "list":
+                jobs = store.list_jobs()
+                if not jobs:
+                    return "No scheduled jobs configured. Use `/schedule add <name> \"<when>\" \"<prompt>\"`."
+                return "\n".join(
+                    f"- {j.name} [{j.schedule_expr}] cap=${j.max_run_usd:.4f} delivery={j.delivery} last={j.last_status or 'never'}"
+                    for j in jobs
+                )
+            if sub == "add" and len(parts) >= 4:
+                job = store.add_job(
+                    name=parts[1],
+                    schedule_expr=parts[2],
+                    prompt=parts[3],
+                    workspace_dir=self.config.workspace_dir,
+                )
+                return f"Scheduled '{job.name}' ({job.cron_expr or 'one-shot'}) cap=${job.max_run_usd:.4f}."
+            if sub == "remove" and len(parts) >= 2:
+                return f"Removed '{parts[1]}'." if store.remove_job(parts[1]) else f"Job '{parts[1]}' not found."
+            if sub == "run" and len(parts) >= 2:
+                job = store.get_job(parts[1])
+                if job is None:
+                    return f"Job '{parts[1]}' not found."
+                rec = await runner.run_job(job)
+                return f"[{rec.status}] {rec.summary[:300]} (cost=${rec.cost_usd:.6f})"
+            if sub == "history":
+                runs = store.list_runs(limit=10)
+                if not runs:
+                    return "No cron run history yet."
+                return "\n".join(f"- [{r.status}] {r.run_id} cost=${r.cost_usd:.6f}" for r in runs)
+            return 'Usage: /schedule [list|add <name> "<when>" "<prompt>"|remove <name>|run <name>|history]'
+        finally:
+            store.close()
 
     def _handle_worktree(self, arg: str) -> str:
         parts = arg.split(maxsplit=1)

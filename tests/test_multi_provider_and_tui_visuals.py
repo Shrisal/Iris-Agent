@@ -25,14 +25,14 @@ from harness.router.router import AdaptiveModelRouter
 
 
 def test_provider_registry_aliases_and_model_parsing() -> None:
-    assert len(PROVIDERS) == 28
+    assert len(PROVIDERS) == 30
     assert get_provider("claude") is not None and get_provider("claude").id == "anthropic"
     assert get_provider("gemini") is not None and get_provider("gemini").id == "google"
     assert get_provider("grok") is not None and get_provider("grok").id == "xai"
     assert get_provider("glm") is not None and get_provider("glm").id == "zai"
     assert get_provider("moonshot") is not None and get_provider("moonshot").id == "kimi"
     assert get_provider("nim") is not None and get_provider("nim").id == "nvidia"
-    assert get_provider("vllm") is not None and get_provider("vllm").id == "custom"
+    assert get_provider("vllm") is not None and get_provider("vllm").id == "vllm"
 
     # Explicit <provider>:<model>
     p, m = parse_provider_model("anthropic:claude-sonnet-4-5")
@@ -173,7 +173,7 @@ def test_providers_cli_and_high_contrast_tui(tmp_path: Path, monkeypatch: pytest
 
     assert cli_main(["provider", "list"]) == 0
     out = capsys.readouterr().out
-    assert "Supported Providers (28)" in out
+    assert "Supported Providers (30)" in out
     assert "anthropic" in out and "groq" in out and "lmstudio" in out
 
     assert cli_main(["provider", "set", "anthropic", "claude-sonnet-4-5", "--global"]) == 0

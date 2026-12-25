@@ -13,9 +13,11 @@
 | `iris sessions [list\|show\|export\|delete]` | Manage saved sessions |
 | `iris skills [list\|show\|search\|import-hermes]` | Manage `SKILL.md` playbooks |
 | `iris mcp [list\|add\|remove\|test\|import]` | Manage zero-bloat lazy MCP servers (`stdio` + HTTP/SSE) |
+| `iris acp [--http] [--port 8790]` | Start Agent Client Protocol (ACP) IDE server (Zed/VS Code/Neovim/JetBrains) |
+| `iris cron [list\|add\|remove\|run\|tick\|daemon\|install\|uninstall\|history]` | Manage budget-capped natural-language scheduled jobs |
 | `iris tools [list]` | List registered tools |
 | `iris status` | Show session/model/config summary |
-| `iris doctor` (`verify`) | Verify Python, config, API key, and skills |
+| `iris doctor` (`verify`) `[--tune]` | Verify Python, GPU/VRAM tuning, local servers, config, and API key |
 | `iris usage` (`insights`) | Show token usage and budget ledger |
 | `iris backup [create\|list\|restore]` | Snapshot or restore `~/.iris` |
 | `iris import-hermes` (`migrate`) | Import compatible config and skills from `~/.hermes` |
@@ -27,6 +29,6 @@
 Type `/help` (or `/commands`) inside any session to list all commands grouped by category:
 - **Session:** `/new`, `/reset`, `/clear`, `/history`, `/save`, `/retry`, `/undo`, `/rollback`, `/title`, `/sessions`, `/resume`, `/branch`, `/fork`, `/worktree`, `/compress`, `/compact`, `/backup`, `/plan`, `/goal`, `/refine`, `/review`, `/queue`, `/stop`, `/pause`
 - **Configuration:** `/config`, `/model`, `/models`, `/providers` (`/provider`), `/personality`, `/reasoning`, `/skin`, `/statusbar`, `/timestamps`, `/verbose`, `/yolo`, `/approvals`
-- **Tools & Skills:** `/tools`, `/toolsets`, `/skills`, `/mcp`, `/memory`, `/knowledge`, `/pitfalls`, `/learn`, `/forget`, `/init`, `/reload`
+- **Tools & Skills:** `/tools`, `/toolsets`, `/skills`, `/mcp`, `/schedule` (`/cron`), `/memory`, `/knowledge`, `/pitfalls`, `/learn`, `/forget`, `/init`, `/reload`
 - **Info & Exit:** `/help`, `/palette`, `/status`, `/context`, `/usage`, `/budget`, `/preflight`, `/diff`, `/copy`, `/platforms`, `/version`, `/debug`, `/quit`, `/exit`
 - **Bang Shell:** Prefix any command with `!` (e.g., `!git status`) to run it locally in the workspace.

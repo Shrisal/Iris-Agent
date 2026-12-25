@@ -100,15 +100,22 @@ def _run_config(args: argparse.Namespace) -> int:
     return 2
 
 
-def _run_doctor() -> int:
+def _run_doctor(args: argparse.Namespace | None = None) -> int:
+    from harness.router.local_tuner import apply_tuning_to_config, detect_hardware, format_doctor_hardware_report
+
     app = HarnessApp()
     issues = app.config_manager.check()
+    hw = detect_hardware(probe_servers=True)
     print(f"Iris Agent v{__version__} Doctor")
     print(f"  Python:        {sys.version.split()[0]}")
     print(f"  IRIS_HOME:     {app.config_manager.home}")
     print(f"  Config file:   {app.config_manager.config_path} ({'present' if app.config_manager.config_path.is_file() else 'defaults'})")
     print(f"  API key:       {app.key_source or 'MISSING (set OPENROUTER_API_KEY in ~/.iris/.env)'}")
     print(f"  Skills found:  {len(app.list_all_skills())}")
+    print(format_doctor_hardware_report(hw))
+    if args is not None and getattr(args, "tune", False):
+        applied = apply_tuning_to_config(app.config_manager, hw)
+        print(f"  Applied tuning: {json.dumps(applied)}")
     print(f"  Config issues: {len(issues)}")
     for i in issues:
         print(f"    - {i}")
@@ -219,8 +226,35 @@ def build_parser() -> argparse.ArgumentParser:
 
     # status / doctor / usage / insights / backup / import-hermes / migrate / version
     sub.add_parser("status", help="Show agent status summary")
-    sub.add_parser("doctor", aliases=["verify"], help="Verify environment, config, and API key")
+    p_doc = sub.add_parser("doctor", aliases=["verify"], help="Verify environment, GPU/VRAM tuning, config, and API key")
+    p_doc.add_argument("--tune", action="store_true", help="Auto-write VRAM-safe num_ctx & fold threshold to config.yaml")
     sub.add_parser("usage", aliases=["insights"], help="Show token usage and budget report")
+
+    # acp (IDE Agent Client Protocol server)
+    p_acp = sub.add_parser("acp", help="Start Agent Client Protocol (ACP) server for IDEs")
+    p_acp.add_argument("--http", action="store_true", help="Serve HTTP JSON-RPC instead of stdio")
+    p_acp.add_argument("--host", default="127.0.0.1")
+    p_acp.add_argument("--port", type=int, default=8790)
+    p_acp.add_argument("-w", "--workspace", default=None)
+    p_acp.add_argument("-m", "--model", default=None)
+
+    # cron (budget-capped natural-language scheduler)
+    p_cron = sub.add_parser("cron", help="Manage budget-capped natural-language scheduled jobs")
+    p_cron.add_argument(
+        "cron_action",
+        nargs="?",
+        default="list",
+        choices=["list", "add", "remove", "run", "tick", "daemon", "install", "uninstall", "history"],
+    )
+    p_cron.add_argument("job_name", nargs="?", default="")
+    p_cron.add_argument("--schedule", default="", help="5-field cron or phrase like 'every weekday at 8:30am'")
+    p_cron.add_argument("--prompt", default="", help="Prompt to run on schedule")
+    p_cron.add_argument("--max-usd", type=float, default=0.03, help="Hard per-run SpendLedger cap in USD")
+    p_cron.add_argument("--delivery", default="inbox", choices=["inbox", "telegram", "slack", "discord", "webhook"])
+    p_cron.add_argument("--target", default="", help="Gateway target ID for non-inbox delivery")
+    p_cron.add_argument("-w", "--workspace", default=None)
+    p_cron.add_argument("--dry-run", action="store_true")
+    p_cron.add_argument("--interval", type=float, default=30.0)
 
     p_bk = sub.add_parser("backup", help="Create, list, or restore config/state backups")
     p_bk.add_argument("action", nargs="?", default="create", choices=["create", "list", "restore"])
@@ -254,6 +288,8 @@ def _known_commands() -> set[str]:
         "sessions",
         "skills",
         "mcp",
+        "acp",
+        "cron",
         "tools",
         "status",
         "doctor",
@@ -270,6 +306,94 @@ def _known_commands() -> set[str]:
         "-V",
         "--version",
     }
+
+
+def _run_acp(args: argparse.Namespace) -> int:
+    from harness.acp.server import ACPHttpServer, ACPServer
+
+    ws = Path(args.workspace).expanduser() if args.workspace else None
+    app = HarnessApp(workspace_dir=ws, model_override=args.model)
+    server = ACPServer(app)
+    if args.http:
+        asyncio.run(ACPHttpServer(server, host=args.host, port=args.port).serve_forever())
+    else:
+        asyncio.run(server.run_stdio())
+    return 0
+
+
+def _run_cron(args: argparse.Namespace) -> int:
+    from harness.cron.os_scheduler import OSSchedulerManager
+    from harness.cron.runner import CronRunner
+    from harness.cron.store import CronStore
+
+    cm = ConfigManager()
+    store = CronStore(cm.home / "cron.db")
+    runner = CronRunner(store, cm.home)
+    act = args.cron_action
+    try:
+        if act == "list":
+            jobs = store.list_jobs()
+            if not jobs:
+                print("No scheduled jobs configured.")
+                return 0
+            for j in jobs:
+                print(
+                    f"- {j.name} [{j.schedule_expr}] cap=${j.max_run_usd:.4f} "
+                    f"delivery={j.delivery} enabled={j.enabled} last={j.last_status or 'never'}"
+                )
+            return 0
+        if act == "add":
+            if not args.job_name or not args.schedule or not args.prompt:
+                print("Usage: iris cron add <name> --schedule \"<when>\" --prompt \"<prompt>\"", file=sys.stderr)
+                return 2
+            ws = Path(args.workspace).expanduser() if args.workspace else Path.cwd()
+            job = store.add_job(
+                name=args.job_name,
+                schedule_expr=args.schedule,
+                prompt=args.prompt,
+                workspace_dir=ws,
+                max_run_usd=args.max_usd,
+                delivery=args.delivery,
+                delivery_target=args.target,
+            )
+            print(f"Scheduled '{job.name}' ({job.cron_expr or 'one-shot'}) cap=${job.max_run_usd:.4f} -> {job.delivery}")
+            return 0
+        if act == "remove":
+            ok = store.remove_job(args.job_name)
+            print(f"Removed '{args.job_name}'." if ok else f"Job '{args.job_name}' not found.")
+            return 0 if ok else 1
+        if act == "run":
+            job = store.get_job(args.job_name)
+            if job is None:
+                print(f"Job '{args.job_name}' not found.", file=sys.stderr)
+                return 1
+            rec = asyncio.run(runner.run_job(job))
+            print(json.dumps({"run_id": rec.run_id, "status": rec.status, "cost_usd": rec.cost_usd, "summary": rec.summary}, indent=2))
+            return 0 if rec.status == "ok" else 1
+        if act == "tick":
+            recs = asyncio.run(runner.tick())
+            print(f"Executed {len(recs)} due job(s).")
+            return 0
+        if act == "daemon":
+            asyncio.run(runner.run_daemon(interval_sec=args.interval))
+            return 0
+        if act == "install":
+            print(json.dumps(OSSchedulerManager().install(dry_run=bool(args.dry_run)), indent=2))
+            return 0
+        if act == "uninstall":
+            print(json.dumps(OSSchedulerManager().uninstall(dry_run=bool(args.dry_run)), indent=2))
+            return 0
+        if act == "history":
+            runs = store.list_runs(limit=20)
+            if not runs:
+                print("No cron run history yet.")
+                return 0
+            for r in runs:
+                print(f"- [{r.status}] {r.run_id} job={r.job_id} cost=${r.cost_usd:.6f} tok={r.prompt_tokens}")
+            return 0
+    finally:
+        store.close()
+    return 0
 
 
 def _run_mcp(args: argparse.Namespace, app: HarnessApp) -> int:
@@ -382,7 +506,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "config":
         return _run_config(args)
     if args.command in ("doctor", "verify"):
-        return _run_doctor()
+        return _run_doctor(args)
+    if args.command == "acp":
+        return _run_acp(args)
+    if args.command == "cron":
+        return _run_cron(args)
     if args.command == "gateway":
         return _run_gateway(args)
 

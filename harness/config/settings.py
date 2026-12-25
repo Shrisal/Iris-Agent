@@ -54,6 +54,7 @@ class HarnessConfig:
     provider_sort: str | None = None
     ollama_base_url: str = "http://localhost:11434"
     ollama_default_model: str = "llama3.2"
+    ollama_num_ctx: int = 8_192
     enable_ollama_fallback: bool = False
 
     # OpenRouter in-place exponential backoff retries & cooldowns

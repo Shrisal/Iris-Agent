@@ -39,6 +39,7 @@ DEFAULT_CONFIG_DICT: dict[str, Any] = {
             "enabled": False,
             "base_url": "http://localhost:11434",
             "default_model": "llama3.2",
+            "num_ctx": 8192,
         },
         "retries": {
             "max_retries": 3,
@@ -265,6 +266,8 @@ class ConfigManager:
             cfg.ollama_base_url = str(ollama["base_url"])
         if ollama.get("default_model"):
             cfg.ollama_default_model = str(ollama["default_model"])
+        if ollama.get("num_ctx") is not None:
+            cfg.ollama_num_ctx = int(ollama["num_ctx"])
         retries = providers.get("retries") or {}
         if "max_retries" in retries:
             cfg.max_retries = int(retries["max_retries"])

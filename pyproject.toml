@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "iris-agent"
-version = "0.5.0"
+version = "0.7.0"
 description = "Iris Agent — token-efficient multi-model AI agent harness with configurable budget guardrails and 4-layer local knowledge engine"
 readme = "README.md"
 license = { text = "MIT" }
