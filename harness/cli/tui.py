@@ -104,11 +104,13 @@ class IrisTUI:
         th = self.theme
         model = self.app.config.preferred_model_id or "auto"
         key_state = "ok" if self.app.api_key else "missing"
-        width = 64
+        l1_raw = f" Iris Agent v{__version__}  ·  model: {model}  ·  key: {key_state} "
+        l2_raw = " /help commands · /palette search · !cmd shell · /exit quit "
+        width = max(64, len(l1_raw), len(l2_raw))
         top = f"╭{'─' * width}╮"
         bot = f"╰{'─' * width}╯"
-        l1 = f" Iris Agent v{__version__}  ·  model: {model}  ·  key: {key_state}".ljust(width)
-        l2 = " /help commands · /palette search · !cmd shell · /exit quit".ljust(width)
+        l1 = l1_raw.ljust(width)
+        l2 = l2_raw.ljust(width)
         return f"{th.border}{top}\n│{th.reset}{l1}{th.border}│\n│{th.reset}{th.muted}{l2}{th.reset}{th.border}│\n{bot}{th.reset}"
 
     def format_status_bar(self) -> str:
@@ -145,11 +147,15 @@ class IrisTUI:
                 print(self.format_status_bar())
             th = self.theme
             prompt = f"{self._timestamp_prefix()}{th.prompt}iris>{th.reset} "
-            try:
-                raw = input(prompt).strip()
-            except (EOFError, KeyboardInterrupt):
-                print("\nBye.")
-                break
+            if self.app.prompt_queue and not self.app.paused:
+                raw = self.app.prompt_queue.pop(0).strip()
+                print(f"{prompt}{raw} {th.muted}[queued]{th.reset}")
+            else:
+                try:
+                    raw = input(prompt).strip()
+                except (EOFError, KeyboardInterrupt):
+                    print("\nBye.")
+                    break
             if not raw:
                 continue
             self.history.append(raw)
@@ -172,7 +178,6 @@ class IrisTUI:
                     print(f"{th.warn}Execution is paused. Use '/pause off' to resume.{th.reset}")
                     continue
 
-                self.app.last_user_prompt = raw
                 streamed_any = False
 
                 def _on_tok(chunk: str) -> None:
@@ -185,14 +190,11 @@ class IrisTUI:
                     if verb != "quiet":
                         print(f"{th.muted}{evt}{th.reset}", flush=True)
 
-                res = await self.app.engine.run_task(
+                res = await self.app.run_user_turn(
                     raw,
-                    run_librarian=True,
-                    await_librarian=False,
                     on_token=_on_tok,
                     on_tool_event=_on_tool,
                 )
-                self.app.last_assistant_reply = res.answer
                 if streamed_any:
                     print()
                 else:

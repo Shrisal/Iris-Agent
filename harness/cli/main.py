@@ -299,7 +299,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.session:
             app.load_session(args.session)
         if args.prompt:
-            res = asyncio.run(app.engine.run_task(args.prompt, run_librarian=True, await_librarian=True))
+            res = asyncio.run(app.run_user_turn(args.prompt))
             print(res.answer)
             return 0
         _launch_chat(app, use_tui=args.tui, no_tui=bool(args.no_tui))

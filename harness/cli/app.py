@@ -99,9 +99,48 @@ class HarnessApp:
         self.prompt_queue: list[str] = []
         self.last_user_prompt: str = ""
         self.last_assistant_reply: str = ""
+        self.last_receipts: list[Any] = []
         self.disabled_tools: set[str] = set(str(t) for t in (self.config_manager.get("tools.disabled", []) or []))
+        self.engine.registry.disabled_tools = self.disabled_tools
         self.started_at: dt.datetime = dt.datetime.now(dt.timezone.utc)
         self.should_exit: bool = False
+
+    def _apply_session_directives(self, raw_prompt: str) -> str:
+        """Attach active `/goal` and `/personality` directives cleanly without mutating user intent."""
+        notes: list[str] = []
+        if self.goal:
+            notes.append(f"Session goal: {self.goal}")
+        personality = str(self.config_manager.get("display.personality") or "").strip().lower()
+        if personality and personality in _PERSONALITIES:
+            notes.append(f"Style ({personality}): {_PERSONALITIES[personality]}")
+        elif personality and personality not in ("none", "default", "off"):
+            notes.append(f"Style: {personality}")
+        if not notes:
+            return raw_prompt
+        return "[Session Directives]\n" + "\n".join(f"- {n}" for n in notes) + f"\n\n{raw_prompt}"
+
+    async def run_user_turn(
+        self,
+        raw_prompt: str,
+        *,
+        on_token: Any | None = None,
+        on_tool_event: Any | None = None,
+        run_librarian: bool = True,
+        await_librarian: bool = True,
+    ) -> Any:
+        """Run a user prompt through the engine with directives, librarian sync, and receipt tracking."""
+        self.last_user_prompt = raw_prompt
+        effective_prompt = self._apply_session_directives(raw_prompt)
+        res = await self.engine.run_task(
+            effective_prompt,
+            run_librarian=run_librarian,
+            await_librarian=await_librarian,
+            on_token=on_token,
+            on_tool_event=on_tool_event,
+        )
+        self.last_assistant_reply = res.answer
+        self.last_receipts = list(res.receipts)
+        return res
 
     def _new_session_id(self) -> str:
         stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%d-%H%M%S")
@@ -279,8 +318,7 @@ class HarnessApp:
         if cmd == "retry":
             if not self.last_user_prompt:
                 return "No previous message to retry."
-            res = await self.engine.run_task(self.last_user_prompt, run_librarian=True, await_librarian=False)
-            self.last_assistant_reply = res.answer
+            res = await self.run_user_turn(self.last_user_prompt)
             return res.answer
 
         if cmd == "undo":
@@ -385,13 +423,18 @@ class HarnessApp:
         if cmd == "plan":
             if not arg:
                 return "Usage: /plan <task description>"
-            steps = await self.engine.planner.plan(arg, workspace_context=build_workspace_xray(self.config.workspace_dir))
+            steps = await self.engine.planner.create_plan(
+                arg,
+                knowledge_briefing=build_workspace_xray(self.config.workspace_dir),
+            )
             self.config_manager.ensure_dirs()
             stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%d-%H%M%S")
             plan_path = self.config_manager.plans_dir / f"plan-{stamp}.md"
             lines = [f"# Plan: {arg}", ""]
-            for i, s in enumerate(steps, 1):
-                lines.append(f"{i}. **[{s.profile.value}]** {s.objective}")
+            for s in steps:
+                lines.append(f"{s.index}. **[{s.profile.value}]** {s.objective}")
+                if s.acceptance_criteria:
+                    lines.append(f"   - Verify: {s.acceptance_criteria}")
             content = "\n".join(lines)
             plan_path.write_text(content + "\n", encoding="utf-8")
             return f"{content}\n\nSaved plan to {plan_path}"
@@ -409,10 +452,10 @@ class HarnessApp:
             if not self.last_user_prompt:
                 return "No completed turns to refine yet."
             report = self.librarian.consolidate(
+                user_request=self.last_user_prompt,
+                receipts=self.last_receipts,
                 workspace_name=self.config.workspace_dir.name,
-                task_prompt=self.last_user_prompt,
-                final_answer=self.last_assistant_reply,
-                receipts=[],
+                workspace_dir=self.config.workspace_dir,
             )
             return f"Refined knowledge store: {json.dumps(report)}"
 
@@ -757,21 +800,23 @@ class HarnessApp:
         sub = parts[0].lower() if parts else "list"
         if sub == "list":
             schemas = self.engine.registry.get_schemas()
+            active_names = {str((sc.get("function") or sc).get("name", "")) for sc in schemas}
+            all_names = sorted(active_names | set(self.disabled_tools))
             lines: list[str] = []
-            for sc in schemas:
-                fn = sc.get("function") or sc
-                name = str(fn.get("name", ""))
+            for name in all_names:
                 state = "disabled" if name in self.disabled_tools else "enabled"
                 lines.append(f"  - {name} [{state}]")
             return "\n".join(lines) if lines else "No tools registered."
         if sub == "disable" and len(parts) >= 2:
             for t in parts[1:]:
                 self.disabled_tools.add(t)
+            self.engine.registry.disabled_tools = self.disabled_tools
             self.config_manager.set("tools.disabled", sorted(self.disabled_tools))
             return f"Disabled: {', '.join(parts[1:])}"
         if sub == "enable" and len(parts) >= 2:
             for t in parts[1:]:
                 self.disabled_tools.discard(t)
+            self.engine.registry.disabled_tools = self.disabled_tools
             self.config_manager.set("tools.disabled", sorted(self.disabled_tools))
             return f"Enabled: {', '.join(parts[1:])}"
         return "Usage: /tools [list|enable <name>|disable <name>]"
@@ -870,11 +915,15 @@ class HarnessApp:
         print(f"Iris Agent v{__version__} — Interactive CLI")
         print(f"Key source: {self.key_source or 'MISSING'} | Type /help for commands, !cmd for shell, /exit to quit")
         while not self.should_exit:
-            try:
-                raw = input("\niris> ").strip()
-            except (EOFError, KeyboardInterrupt):
-                print("\nBye.")
-                break
+            if self.prompt_queue and not self.paused:
+                raw = self.prompt_queue.pop(0).strip()
+                print(f"\niris> {raw} [queued]")
+            else:
+                try:
+                    raw = input("\niris> ").strip()
+                except (EOFError, KeyboardInterrupt):
+                    print("\nBye.")
+                    break
             if not raw:
                 continue
             if raw.lower() in ("exit", "quit"):
@@ -886,7 +935,6 @@ class HarnessApp:
                 elif self.paused:
                     print("Execution is paused. Use '/pause off' to resume.")
                 else:
-                    self.last_user_prompt = raw
                     streamed_any = False
 
                     def _on_tok(chunk: str) -> None:
@@ -894,14 +942,11 @@ class HarnessApp:
                         streamed_any = True
                         print(chunk, end="", flush=True)
 
-                    res = await self.engine.run_task(
+                    res = await self.run_user_turn(
                         raw,
-                        run_librarian=True,
-                        await_librarian=False,
                         on_token=_on_tok,
                         on_tool_event=lambda s: print(s, flush=True),
                     )
-                    self.last_assistant_reply = res.answer
                     if streamed_any:
                         print()
                     else:

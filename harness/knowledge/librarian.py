@@ -34,10 +34,12 @@ _INJECTION_QUARANTINE_RE = re.compile(
     re.IGNORECASE,
 )
 _USER_PREF_RE = re.compile(
-    r"(?:remember\s+(?:that\s+)?(?:i|to|always|never)\s+[^.!?\n;]+|"
-    r"(?:i\s+)?always\s+(?:use|want|prefer|cite|include|format|keep|run)\s+[^.!?\n;]+|"
-    r"never\s+(?:add|use|modify|delete|write|include)\s+[^.!?\n;]+|"
-    r"keep\s+answers?\s+[^.!?\n;]+)",
+    r"(?:remember\s+(?:that\s+)?(?:i|to|always|never)\s+(?:[^\n;!?]|\.(?=\w))+|"
+    r"(?:i\s+)?always\s+(?:use|want|prefer|cite|include|format|keep|run|end|start|reply|respond|answer)\s+(?:[^\n;!?]|\.(?=\w))+|"
+    r"(?:from\s+now\s+on[:,\s]+)(?:[^\n;!?]|\.(?=\w))+|"
+    r"(?:my\s+preference\s+is|prefer\s+that\s+you)\s+(?:[^\n;!?]|\.(?=\w))+|"
+    r"never\s+(?:add|use|modify|delete|write|include|forget)\s+(?:[^\n;!?]|\.(?=\w))+|"
+    r"keep\s+answers?\s+(?:[^\n;!?]|\.(?=\w))+)",
     re.IGNORECASE,
 )
 

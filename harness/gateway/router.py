@@ -92,9 +92,7 @@ class GatewayRouter:
                 reply_to_message_id=msg.message_id,
             )
 
-        app.last_user_prompt = text
-        res = await app.engine.run_task(text, run_librarian=True, await_librarian=False)
-        app.last_assistant_reply = res.answer
+        res = await app.run_user_turn(text)
         return OutboundMessage(
             platform=msg.platform,
             chat_id=msg.chat_id,

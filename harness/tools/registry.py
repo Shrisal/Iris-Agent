@@ -39,6 +39,7 @@ class ToolRegistry:
         self._tools: dict[str, ToolSpec] = {}
         self._groups: dict[str, list[str]] = {}
         self._mounted_groups: set[str] = {"core"}
+        self.disabled_tools: set[str] = set()
         self.redactor = redactor or DEFAULT_REDACTOR
 
     def register(self, spec: ToolSpec) -> None:
@@ -81,6 +82,8 @@ class ToolRegistry:
                 continue
             if allowed_names is not None and spec.name not in allowed_names:
                 continue
+            if spec.name in self.disabled_tools:
+                continue
             schemas.append(spec.to_openai_schema())
         return schemas
 
@@ -89,6 +92,8 @@ class ToolRegistry:
         spec = self._tools.get(name)
         if spec is None:
             return f"Error: unknown tool '{name}'."
+        if name in self.disabled_tools:
+            return f"Error: tool '{name}' is currently disabled via /tools."
         try:
             result = spec.handler(**arguments)
             if inspect.isawaitable(result):
