@@ -15,6 +15,7 @@ from harness.context.folder import ObservationFolder
 from harness.context.redactor import DEFAULT_REDACTOR, SecretRedactor
 from harness.context.session import SessionThread
 from harness.context.xray import build_workspace_xray, build_workspace_xray_with_preload
+from harness.tools.advanced_tools import register_advanced_tools
 from harness.tools.browser_tools import register_browser_tools
 from harness.tools.compiled import CompiledToolRunner
 from harness.core.executor import DisposableExecutor, StepReceipt
@@ -100,6 +101,13 @@ class HarnessEngine:
                 self.registry,
                 config.workspace_dir,
                 obs_cache=self.obs_cache,
+            )
+        if not self.registry.get_tool("execute_code"):
+            register_advanced_tools(
+                self.registry,
+                config.workspace_dir,
+                engine=self,
+                redactor=self.redactor,
             )
         if self.mcp_manager is not None:
             self.mcp_manager.register_lazy_tools(self.registry)

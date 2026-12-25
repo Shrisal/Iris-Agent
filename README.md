@@ -1,6 +1,6 @@
 # Iris Agent
 
-**Iris Agent (`v0.7.0`)** is a token-efficient, multi-model AI agent harness with a **Zero-Bloat Lazy MCP Client**, **Lazy Compact-ARIA Browser Automation**, **IDE `iris acp` Server**, **Budget-Capped Natural-Language `iris cron`**, **12GB-VRAM Local Auto-Tuner (`iris doctor --tune`)**, **Planner + Disposable Executor** loop, **4-Layer Local Knowledge Engine**, **Hermes-compatible CLI & `~/.iris` config**, rich **Terminal UI**, **cross-platform shell support**, and a **multi-platform messaging gateway**.
+**Iris Agent (`v1.0.0`)** is a token-efficient, multi-model AI agent harness with a **Zero-Bloat Lazy MCP Client**, **Lazy Compact-ARIA Browser Automation**, **IDE `iris acp` Server**, **Local/Mobile `iris ui` Dashboard**, **Budget-Capped Natural-Language `iris cron`**, **12GB-VRAM Local Auto-Tuner (`iris doctor --tune`)**, **Google Auth (`iris auth google`)**, **Tiered Approvals + Docker Sandbox**, **`iris evolve` Skill Graduation**, **Planner + Disposable Executor** loop, **4-Layer Local Knowledge Engine**, and **30 cloud & local providers**.
 
 ## Iris Agent vs. `NousResearch/hermes-agent`
 
@@ -11,10 +11,15 @@
 | **IDE Integration (`acp`)** | **`iris acp`** (`stdio` + HTTP) with `iris/xray`, `iris/undo`, `iris/budget`, `iris/model` | `hermes acp` |
 | **Scheduled Jobs (`cron`)** | **`iris cron` / `/schedule`** — natural language + **native Windows Task Scheduler** + per-job USD caps | POSIX/WSL2 cron |
 | **12GB-VRAM Local AI** | **`iris doctor --tune`** — auto-sets VRAM-safe `num_ctx` (`8K`/`16K`/`32K`), `ollama`/`lmstudio`/`llamacpp`/`vllm` | `64K` context floor |
+| **Web / Mobile UI** | **`iris ui`** — zero-Electron responsive dashboard with live chat, `/undo`, Knowledge Studio & `SpendLedger` | Desktop/web apps |
+| **Security & Sandbox** | **4-mode Approvals (`auto-safe`/`smart`/`manual`/`strict-ci`) + `--sandbox docker\|wsl2`** | Multi-layer approvals |
+| **Self-Evolution** | **`iris evolve`** — drafts, prunes & graduates `SKILL.md` into zero-token **`CompiledTool`** plugins | Prose-only `SKILL.md` |
+| **Multimodal & Voice** | **`/attach`** (images/PDF/text) + optional `[voice]` extra (`faster-whisper` / Windows SAPI) | Supported |
+| **Google Auth & Subagents** | **`iris auth google`** (API/OAuth/ADC) + lazy `delegate_task` & `execute_code` (`0` Turn-1 tokens) | Supported |
 | **Context Efficiency** | Disposable Executor scratchpads + Observation Folding + Workspace X-Ray | Flat growing history (~12K–14K Turn-1 tokens) |
 | **Budget Guardrails** | Per-token/request/image `BillingFirewall` + persistent `SpendLedger` caps | Manual monitoring |
 | **Undo / Checkpoints** | Built-in `/undo` turn file-diff rollback | Manual git |
-| **Providers** | 28 cloud & local providers (OpenRouter, Anthropic, OpenAI, Gemini, Ollama, LM Studio, vLLM) | Multi-provider |
+| **Providers** | 30 cloud & local providers (OpenRouter, Anthropic, OpenAI, Gemini, Ollama, LM Studio, llama.cpp, vLLM) | Multi-provider |
 | **Windows Native Shell** | First-class PowerShell 5.1/7+ support | POSIX/WSL2-oriented |
 | **Benchmarks** | Auditable `benchmarks/REPRODUCE.md` + Real-Hermes adapter + BFCL Mini + Local VRAM track | Self-reported |
 

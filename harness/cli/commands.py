@@ -92,7 +92,9 @@ COMMAND_REGISTRY: tuple[CommandDef, ...] = (
     CommandDef("timestamps", "Toggle [HH:MM] message timestamps", "Configuration"),
     CommandDef("verbose", "Cycle tool progress verbosity", "Configuration"),
     CommandDef("yolo", "Toggle YOLO approval mode (skip dangerous-command prompts)", "Configuration"),
-    CommandDef("approvals", "Show or set command approval mode", "Configuration", args_hint="[strict|normal|yolo]"),
+    CommandDef("approvals", "Show or set command approval mode", "Configuration", args_hint="[auto-safe|smart|manual|strict-ci|strict|normal|yolo]"),
+    CommandDef("attach", "Attach an image, PDF, or text file to the session", "Tools & Skills", args_hint="<path>|list|clear"),
+    CommandDef("voice", "Check voice status or speak text aloud", "Tools & Skills", args_hint="[status|speak <text>]"),
     # Tools, Skills & Knowledge
     CommandDef(
         "tools",

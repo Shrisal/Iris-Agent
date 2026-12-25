@@ -9,7 +9,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
-from typing import Sequence
+from typing import Any, Sequence
 
 from harness import __version__
 from harness.cli.app import HarnessApp
@@ -171,6 +171,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_chat.add_argument("--session", default=None, help="Resume or specify session ID")
     p_chat.add_argument("--tui", action="store_true", default=None, help="Force rich terminal UI")
     p_chat.add_argument("--no-tui", action="store_true", help="Use plain streaming REPL")
+    p_chat.add_argument("--approval", default=None, choices=["auto-safe", "smart", "manual", "strict-ci", "strict", "normal", "yolo"])
+    p_chat.add_argument("--sandbox", default=None, choices=["local", "docker", "wsl2"])
+    p_chat.add_argument("--voice", action="store_true", help="Show voice I/O readiness on startup")
 
     # setup
     p_setup = sub.add_parser("setup", help="Interactive setup wizard")
@@ -238,6 +241,32 @@ def build_parser() -> argparse.ArgumentParser:
     p_acp.add_argument("-w", "--workspace", default=None)
     p_acp.add_argument("-m", "--model", default=None)
 
+    # ui (featherweight local/mobile Web dashboard)
+    p_ui = sub.add_parser("ui", help="Start local/mobile Web dashboard (zero-Electron)")
+    p_ui.add_argument("--host", default="127.0.0.1")
+    p_ui.add_argument("--port", type=int, default=8788)
+    p_ui.add_argument("--token", default="", help="Optional Bearer/?token= auth for LAN/Tailscale access")
+    p_ui.add_argument("-w", "--workspace", default=None)
+
+    # auth (Google OAuth / ADC / API key)
+    p_auth = sub.add_parser("auth", help="Manage direct provider authentication (e.g. Google OAuth/ADC)")
+    p_auth.add_argument("auth_provider", choices=["google"])
+    p_auth.add_argument("auth_action", nargs="?", default="status", choices=["status", "login", "logout"])
+    p_auth.add_argument("--api-key", default="")
+    p_auth.add_argument("--access-token", default="")
+    p_auth.add_argument("--adc-path", default="")
+    p_auth.add_argument("--hint", default="")
+
+    # evolve & export-hermes
+    p_ev = sub.add_parser("evolve", help="Draft candidate skills, prune stale memory, and graduate CompiledTools")
+    p_ev.add_argument("--draft", action="store_true")
+    p_ev.add_argument("--prune", action="store_true")
+    p_ev.add_argument("--graduate", default="")
+    p_ev.add_argument("--successes", type=int, default=3)
+
+    p_exp = sub.add_parser("export-hermes", help="Export Iris SKILL.md playbooks to ~/.hermes/skills")
+    p_exp.add_argument("--dest", default="")
+
     # cron (budget-capped natural-language scheduler)
     p_cron = sub.add_parser("cron", help="Manage budget-capped natural-language scheduled jobs")
     p_cron.add_argument(
@@ -289,6 +318,10 @@ def _known_commands() -> set[str]:
         "skills",
         "mcp",
         "acp",
+        "ui",
+        "auth",
+        "evolve",
+        "export-hermes",
         "cron",
         "tools",
         "status",
@@ -306,6 +339,69 @@ def _known_commands() -> set[str]:
         "-V",
         "--version",
     }
+
+
+def _run_ui(args: argparse.Namespace) -> int:
+    from harness.ui.server import IrisWebUI
+
+    ws = Path(args.workspace).expanduser() if args.workspace else None
+    app = HarnessApp(workspace_dir=ws)
+    ui = IrisWebUI(app, host=args.host, port=args.port, auth_token=args.token)
+    asyncio.run(ui.serve_forever())
+    return 0
+
+
+def _run_auth(args: argparse.Namespace) -> int:
+    from harness.router.google_auth import clear_google_auth, detect_google_auth, save_google_auth
+
+    cm = ConfigManager()
+    act = args.auth_action
+    if act == "status":
+        print(json.dumps(detect_google_auth(cm.home).to_dict(), indent=2))
+        return 0
+    if act == "login":
+        path = save_google_auth(
+            cm.home,
+            api_key=args.api_key,
+            access_token=args.access_token,
+            adc_path=args.adc_path,
+            account_hint=args.hint,
+        )
+        print(f"Saved Google auth to {path}")
+        return 0
+    if act == "logout":
+        ok = clear_google_auth(cm.home)
+        print("Cleared saved Google auth." if ok else "No saved Google auth found.")
+        return 0
+    return 0
+
+
+def _run_evolve(args: argparse.Namespace) -> int:
+    from harness.knowledge.evolve import SkillEvolutionEngine
+
+    app = HarnessApp()
+    evo = SkillEvolutionEngine(app.store, app.config_manager.skills_dir, app.config.compiled_tools_dir)
+    out: dict[str, Any] = {}
+    do_all = not (args.draft or args.prune or args.graduate)
+    if args.draft or do_all:
+        out["drafted"] = [str(p) for p in evo.draft_from_pitfalls()]
+    if args.prune or do_all:
+        out["pruned"] = evo.prune_stale()
+    if args.graduate:
+        out["graduated"] = evo.graduate_skill(args.graduate, success_count=args.successes)
+    print(json.dumps(out, indent=2))
+    return 0
+
+
+def _run_export_hermes(args: argparse.Namespace) -> int:
+    from harness.knowledge.evolve import SkillEvolutionEngine
+
+    app = HarnessApp()
+    evo = SkillEvolutionEngine(app.store, app.config_manager.skills_dir, app.config.compiled_tools_dir)
+    dest = Path(args.dest).expanduser() if args.dest else None
+    exported = evo.export_hermes_skills(dest)
+    print(json.dumps({"exported": exported}, indent=2))
+    return 0
 
 
 def _run_acp(args: argparse.Namespace) -> int:
@@ -509,6 +605,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _run_doctor(args)
     if args.command == "acp":
         return _run_acp(args)
+    if args.command == "ui":
+        return _run_ui(args)
+    if args.command == "auth":
+        return _run_auth(args)
+    if args.command == "evolve":
+        return _run_evolve(args)
+    if args.command == "export-hermes":
+        return _run_export_hermes(args)
     if args.command == "cron":
         return _run_cron(args)
     if args.command == "gateway":

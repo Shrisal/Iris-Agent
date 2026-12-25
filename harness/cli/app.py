@@ -111,6 +111,7 @@ class HarnessApp:
         self.last_receipts: list[Any] = []
         self.disabled_tools: set[str] = set(str(t) for t in (self.config_manager.get("tools.disabled", []) or []))
         self.engine.registry.disabled_tools = self.disabled_tools
+        self.attachments: list[Any] = []
         self.started_at: dt.datetime = dt.datetime.now(dt.timezone.utc)
         self.should_exit: bool = False
 
@@ -674,6 +675,12 @@ class HarnessApp:
         if cmd == "schedule":
             return await self._handle_schedule(arg)
 
+        if cmd == "attach":
+            return self._handle_attach(arg)
+
+        if cmd == "voice":
+            return self._handle_voice(arg)
+
         if cmd == "pitfalls":
             items = self.pitfalls.list_pitfalls()
             if not items:
@@ -1017,6 +1024,34 @@ class HarnessApp:
             return 'Usage: /schedule [list|add <name> "<when>" "<prompt>"|remove <name>|run <name>|history]'
         finally:
             store.close()
+
+    def _handle_attach(self, arg: str) -> str:
+        from harness.tools.multimodal import load_attachment
+
+        s = (arg or "").strip()
+        if not s or s.lower() == "list":
+            if not self.attachments:
+                return "No attachments queued. Use `/attach <path>`."
+            return "\n".join(f"- [{a.kind}] {a.path} ({a.size_bytes} bytes)" for a in self.attachments)
+        if s.lower() == "clear":
+            self.attachments.clear()
+            return "Cleared all attachments."
+        try:
+            att = load_attachment(s)
+            self.attachments.append(att)
+            return f"Attached [{att.kind}] {Path(att.path).name} ({att.size_bytes} bytes)."
+        except Exception as exc:  # noqa: BLE001
+            return f"Error attaching file: {exc}"
+
+    def _handle_voice(self, arg: str) -> str:
+        from harness.tools.multimodal import VoiceEngine
+
+        ve = VoiceEngine()
+        parts = (arg or "").split(maxsplit=1)
+        sub = parts[0].lower() if parts else "status"
+        if sub == "speak" and len(parts) > 1:
+            return ve.speak(parts[1])
+        return json.dumps(ve.status(), indent=2)
 
     def _handle_worktree(self, arg: str) -> str:
         parts = arg.split(maxsplit=1)
