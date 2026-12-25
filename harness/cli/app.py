@@ -27,6 +27,9 @@ from harness.knowledge.librarian import KnowledgeRetriever, Librarian
 from harness.knowledge.pitfalls import PitfallLedger
 from harness.knowledge.skills import SkillManager
 from harness.knowledge.store import KnowledgeStore
+from harness.mcp.config import MCPConfigStore, MCPServerConfig, import_external_mcp_configs
+from harness.mcp.index import MCPToolIndex
+from harness.mcp.manager import MCPManager
 from harness.router.firewall import BillingFirewallError
 from harness.router.models import Role
 from harness.router.providers import PROVIDERS, get_provider, parse_provider_model
@@ -82,6 +85,9 @@ class HarnessApp:
         self.telemetry = TelemetryTracker()
         self.obs_cache = ObservationCache(persist_dir=self.config.obs_cache_dir)
         self.session = SessionThread(max_pairs=int(self.config_manager.get("session.max_history_pairs", 6)))
+        self.mcp_config_store = MCPConfigStore(self.config_manager.home)
+        self.mcp_index = MCPToolIndex(self.config.db_path)
+        self.mcp_manager = MCPManager(self.mcp_config_store, self.mcp_index, redactor=DEFAULT_REDACTOR)
         self.engine = HarnessEngine(
             self.config,
             self.router,
@@ -91,6 +97,7 @@ class HarnessApp:
             librarian=self.librarian,
             redactor=DEFAULT_REDACTOR,
             session=self.session,
+            mcp_manager=self.mcp_manager,
         )
 
         # Interactive session metadata
@@ -661,6 +668,9 @@ class HarnessApp:
                 return "No Briefing Cards stored yet."
             return "\n".join(f"- [{c.scope}] {c.title} (conf={c.confidence:.2f})" for c in cards)
 
+        if cmd == "mcp":
+            return await self._handle_mcp(arg)
+
         if cmd == "pitfalls":
             items = self.pitfalls.list_pitfalls()
             if not items:
@@ -910,6 +920,53 @@ class HarnessApp:
         if not all_skills:
             return "No SKILL.md playbooks found."
         return "\n".join(f"- {s['name']}: {s['description']}" for s in all_skills)
+
+    async def _handle_mcp(self, arg: str) -> str:
+        parts = arg.split()
+        sub = parts[0].lower() if parts else "list"
+        if sub == "list":
+            servers = self.mcp_manager.list_servers()
+            counts = self.mcp_index.server_counts()
+            if not servers:
+                return "No MCP servers configured. Use `iris mcp add` or `iris mcp import`."
+            lines = [f"MCP config: {self.mcp_config_store.path}"]
+            for s in servers:
+                target = s.url if s.url else f"{s.command} {' '.join(s.args)}".strip()
+                lines.append(
+                    f"  - {s.name} [{s.transport}] ({counts.get(s.name, 0)} indexed tools, enabled={s.enabled}) -> {target}"
+                )
+            return "\n".join(lines)
+        if sub == "import":
+            src = parts[1] if len(parts) > 1 else None
+            imported, sources = import_external_mcp_configs(src)
+            if not imported:
+                return "No MCP servers found in external configs."
+            existing = self.mcp_config_store.load()
+            existing.update(imported)
+            self.mcp_config_store.save(existing)
+            return f"Imported {len(imported)} MCP server(s) from {', '.join(sources)}."
+        if sub == "test" and len(parts) > 1:
+            res = await self.mcp_manager.test_server(parts[1])
+            if res.get("ok"):
+                return f"OK: '{parts[1]}' ({res['transport']}) indexed {res['tool_count']} tool(s)."
+            return f"FAIL: '{parts[1]}': {res.get('error')}"
+        if sub == "remove" and len(parts) > 1:
+            ok = self.mcp_config_store.remove_server(parts[1])
+            self.mcp_index.remove_server(parts[1])
+            return f"Removed MCP server '{parts[1]}'." if ok else f"MCP server '{parts[1]}' not found."
+        if sub == "add" and len(parts) >= 3:
+            name, first = parts[1], parts[2]
+            is_url = first.startswith(("http://", "https://"))
+            cfg = MCPServerConfig(
+                name=name,
+                transport=("sse" if "/sse" in first.lower() else "http") if is_url else "stdio",
+                command="" if is_url else first,
+                args=[] if is_url else parts[3:],
+                url=first if is_url else "",
+            )
+            self.mcp_config_store.add_server(cfg)
+            return f"Added MCP server '{name}' ({cfg.transport})."
+        return "Usage: /mcp [list|add <name> <cmd-or-url>|remove <name>|test <name>|import [path]]"
 
     def _handle_worktree(self, arg: str) -> str:
         parts = arg.split(maxsplit=1)

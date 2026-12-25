@@ -109,6 +109,13 @@ COMMAND_REGISTRY: tuple[CommandDef, ...] = (
         args_hint="[list|show <name>|search <q>|import-hermes]",
         subcommands=("list", "show", "search", "import-hermes"),
     ),
+    CommandDef(
+        "mcp",
+        "List, add, remove, test, or import MCP servers",
+        "Tools & Skills",
+        args_hint="[list|add <name> <cmd-or-url>|remove <name>|test <name>|import [path]]",
+        subcommands=("list", "add", "remove", "test", "import"),
+    ),
     CommandDef("memory", "List stored Briefing Cards", "Tools & Skills", aliases=("knowledge",)),
     CommandDef("pitfalls", "List recorded environment/code pitfalls", "Tools & Skills"),
     CommandDef("learn", "Save a persistent global user preference or rule", "Tools & Skills", args_hint="<rule>"),

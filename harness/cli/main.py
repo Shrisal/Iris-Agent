@@ -208,6 +208,15 @@ def build_parser() -> argparse.ArgumentParser:
     p_tools = sub.add_parser("tools", help="List registered tools")
     p_tools.add_argument("action", nargs="?", default="list")
 
+    # mcp
+    p_mcp = sub.add_parser("mcp", help="Manage zero-bloat lazy MCP servers")
+    p_mcp.add_argument("action", nargs="?", default="list", choices=["list", "add", "remove", "test", "import"])
+    p_mcp.add_argument("mcp_name", nargs="?", default="")
+    p_mcp.add_argument("mcp_target", nargs="*", default=[])
+    p_mcp.add_argument("--transport", default="", choices=["", "stdio", "http", "sse"])
+    p_mcp.add_argument("--env-allow", action="append", default=[], help="Allowlist parent env var for stdio server")
+    p_mcp.add_argument("--source", default=None, help="Explicit config file for `mcp import`")
+
     # status / doctor / usage / insights / backup / import-hermes / migrate / version
     sub.add_parser("status", help="Show agent status summary")
     sub.add_parser("doctor", aliases=["verify"], help="Verify environment, config, and API key")
@@ -244,6 +253,7 @@ def _known_commands() -> set[str]:
         "providers",
         "sessions",
         "skills",
+        "mcp",
         "tools",
         "status",
         "doctor",
@@ -260,6 +270,59 @@ def _known_commands() -> set[str]:
         "-V",
         "--version",
     }
+
+
+def _run_mcp(args: argparse.Namespace, app: HarnessApp) -> int:
+    from harness.mcp.config import MCPServerConfig, import_external_mcp_configs
+
+    act = args.action
+    if act == "list":
+        print(asyncio.run(app.handle_command("/mcp list")))
+        return 0
+    if act == "add":
+        if not args.mcp_name or not args.mcp_target:
+            print("Usage: iris mcp add <name> <url-or-command> [args...]", file=sys.stderr)
+            return 2
+        first = args.mcp_target[0]
+        is_url = first.startswith(("http://", "https://"))
+        transport = args.transport or (("sse" if "/sse" in first.lower() else "http") if is_url else "stdio")
+        cfg = MCPServerConfig(
+            name=args.mcp_name,
+            transport=transport,
+            command="" if is_url else first,
+            args=[] if is_url else list(args.mcp_target[1:]),
+            url=first if is_url else "",
+            env_allowlist=list(args.env_allow or []),
+        )
+        path = app.mcp_config_store.add_server(cfg)
+        print(f"Added MCP server '{cfg.name}' ({cfg.transport}) to {path}")
+        return 0
+    if act == "remove":
+        if not args.mcp_name:
+            print("Usage: iris mcp remove <name>", file=sys.stderr)
+            return 2
+        ok = app.mcp_config_store.remove_server(args.mcp_name)
+        app.mcp_index.remove_server(args.mcp_name)
+        print(f"Removed '{args.mcp_name}'." if ok else f"MCP server '{args.mcp_name}' not found.")
+        return 0 if ok else 1
+    if act == "test":
+        if not args.mcp_name:
+            print("Usage: iris mcp test <name>", file=sys.stderr)
+            return 2
+        res = asyncio.run(app.mcp_manager.test_server(args.mcp_name))
+        print(json.dumps(res, indent=2))
+        return 0 if res.get("ok") else 1
+    if act == "import":
+        imported, sources = import_external_mcp_configs(args.source)
+        if not imported:
+            print("No MCP servers found in external configs (Claude Desktop, Cursor, VS Code, Hermes).")
+            return 0
+        existing = app.mcp_config_store.load()
+        existing.update(imported)
+        out_path = app.mcp_config_store.save(existing)
+        print(f"Imported {len(imported)} MCP server(s) from {sources} -> {out_path}")
+        return 0
+    return 0
 
 
 def _launch_chat(app: HarnessApp, *, use_tui: bool | None = None, no_tui: bool = False) -> None:
@@ -370,6 +433,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         cmd_s = f"/skills {args.action} {args.skill_arg}".strip()
         print(asyncio.run(app.handle_command(cmd_s)))
         return 0
+    if args.command == "mcp":
+        return _run_mcp(args, app)
     if args.command == "sessions":
         if args.action == "export" and args.session_id:
             if app.load_session(args.session_id):

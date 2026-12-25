@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "iris-agent"
-version = "0.4.0"
+version = "0.5.0"
 description = "Iris Agent — token-efficient multi-model AI agent harness with configurable budget guardrails and 4-layer local knowledge engine"
 readme = "README.md"
 license = { text = "MIT" }
@@ -16,10 +16,20 @@ dependencies = [
 [project.optional-dependencies]
 dev = [
     "pytest>=8.0.0",
+    "ruff>=0.6.0",
 ]
 tui = [
     "colorama>=0.4.6",
     "Pygments>=2.17.0",
+]
+browser = [
+    "playwright>=1.48.0",
+]
+mcp = []
+all = [
+    "colorama>=0.4.6",
+    "Pygments>=2.17.0",
+    "playwright>=1.48.0",
 ]
 
 [project.scripts]

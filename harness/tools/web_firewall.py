@@ -140,10 +140,12 @@ class WebFirewall:
         resolve_dns: bool = True,
         max_query_len: int = 512,
         extra_blocked_domains: set[str] | None = None,
+        allow_localhost_dev: bool = False,
     ) -> None:
         self.resolve_dns = resolve_dns
         self.max_query_len = max_query_len
         self.extra_blocked_domains = {d.lower() for d in (extra_blocked_domains or set())}
+        self.allow_localhost_dev = allow_localhost_dev
         self.blocked_events: list[dict[str, str]] = []
 
     def _block(self, category: str, reason: str, url: str) -> None:
@@ -165,9 +167,11 @@ class WebFirewall:
         if not host:
             self._block("INVALID", "Missing hostname.", cleaned)
 
+        is_localhost_target = host in ("localhost", "127.0.0.1", "::1") or host.endswith(".localhost")
+
         # Port check (Category 1)
         port = parsed.port
-        if port is not None and port not in (80, 443):
+        if port is not None and port not in (80, 443) and not (self.allow_localhost_dev and is_localhost_target):
             self._block("SSRF_PORT", f"Non-80/443 port {port} blocked.", cleaned)
 
         # Query string length cap (Category 3 exfiltration guard)
@@ -179,7 +183,9 @@ class WebFirewall:
             )
 
         # Category 1: Localhost / LAN / metadata hostnames & literal IPs
-        if host in ("localhost", "0.0.0.0", "metadata.google.internal") or host.endswith((".local", ".internal", ".localhost")):
+        if self.allow_localhost_dev and is_localhost_target:
+            pass
+        elif host in ("localhost", "0.0.0.0", "metadata.google.internal") or host.endswith((".local", ".internal", ".localhost")):
             self._block("SSRF_HOST", f"Local/internal hostname '{host}' blocked.", cleaned)
 
         is_ip_literal = False
@@ -188,7 +194,7 @@ class WebFirewall:
             is_ip_literal = True
         except ValueError:
             pass
-        if is_ip_literal and _is_forbidden_ip(host):
+        if is_ip_literal and _is_forbidden_ip(host) and not (self.allow_localhost_dev and is_localhost_target):
             self._block("SSRF_IP", f"Forbidden IP address '{host}' blocked.", cleaned)
 
         # Extra caller-configured blocks
@@ -216,7 +222,7 @@ class WebFirewall:
             self._block("SHORTENER", f"Blind URL shortener '{host}' blocked.", cleaned)
 
         # DNS resolution SSRF check (Category 1)
-        if self.resolve_dns:
+        if self.resolve_dns and not (self.allow_localhost_dev and is_localhost_target):
             try:
                 infos = socket.getaddrinfo(host, port or (443 if scheme == "https" else 80), proto=socket.IPPROTO_TCP)
                 for info in infos:

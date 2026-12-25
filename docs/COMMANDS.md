@@ -12,6 +12,7 @@
 | `iris provider [list\|set <p> [m]\|set-key <p> <k>]` | List all 28 providers, switch active provider, or save API key |
 | `iris sessions [list\|show\|export\|delete]` | Manage saved sessions |
 | `iris skills [list\|show\|search\|import-hermes]` | Manage `SKILL.md` playbooks |
+| `iris mcp [list\|add\|remove\|test\|import]` | Manage zero-bloat lazy MCP servers (`stdio` + HTTP/SSE) |
 | `iris tools [list]` | List registered tools |
 | `iris status` | Show session/model/config summary |
 | `iris doctor` (`verify`) | Verify Python, config, API key, and skills |
@@ -26,6 +27,6 @@
 Type `/help` (or `/commands`) inside any session to list all commands grouped by category:
 - **Session:** `/new`, `/reset`, `/clear`, `/history`, `/save`, `/retry`, `/undo`, `/rollback`, `/title`, `/sessions`, `/resume`, `/branch`, `/fork`, `/worktree`, `/compress`, `/compact`, `/backup`, `/plan`, `/goal`, `/refine`, `/review`, `/queue`, `/stop`, `/pause`
 - **Configuration:** `/config`, `/model`, `/models`, `/providers` (`/provider`), `/personality`, `/reasoning`, `/skin`, `/statusbar`, `/timestamps`, `/verbose`, `/yolo`, `/approvals`
-- **Tools & Skills:** `/tools`, `/toolsets`, `/skills`, `/memory`, `/knowledge`, `/pitfalls`, `/learn`, `/forget`, `/init`, `/reload`
+- **Tools & Skills:** `/tools`, `/toolsets`, `/skills`, `/mcp`, `/memory`, `/knowledge`, `/pitfalls`, `/learn`, `/forget`, `/init`, `/reload`
 - **Info & Exit:** `/help`, `/palette`, `/status`, `/context`, `/usage`, `/budget`, `/preflight`, `/diff`, `/copy`, `/platforms`, `/version`, `/debug`, `/quit`, `/exit`
 - **Bang Shell:** Prefix any command with `!` (e.g., `!git status`) to run it locally in the workspace.

@@ -15,6 +15,7 @@ from harness.context.folder import ObservationFolder
 from harness.context.redactor import DEFAULT_REDACTOR, SecretRedactor
 from harness.context.session import SessionThread
 from harness.context.xray import build_workspace_xray, build_workspace_xray_with_preload
+from harness.tools.browser_tools import register_browser_tools
 from harness.tools.compiled import CompiledToolRunner
 from harness.core.executor import DisposableExecutor, StepReceipt
 from harness.core.planner import PlanStep, Planner
@@ -54,6 +55,7 @@ class HarnessEngine:
         redactor: SecretRedactor | None = None,
         session: SessionThread | None = None,
         checkpoints: TurnCheckpointManager | None = None,
+        mcp_manager: Any | None = None,
     ) -> None:
         self.config = config
         self.router = router
@@ -85,11 +87,22 @@ class HarnessEngine:
         self.telemetry = telemetry or TelemetryTracker()
         self.planner = Planner(config, router, self.telemetry)
         self.executor = DisposableExecutor(config, router, self.registry, self.folder, self.telemetry)
+        self.mcp_manager = mcp_manager
+        self.executor.mcp_manager = mcp_manager  # type: ignore[attr-defined]
         self.knowledge_retriever = knowledge_retriever
         self.librarian = librarian
         # Layer 3: Auto-load graduated CompiledTools into lazy group "compiled"
         self.compiled_runner = CompiledToolRunner(config.compiled_tools_dir, config.workspace_dir)
         self.compiled_runner.load_all(self.registry, group="compiled")
+        # Lazy Compact-ARIA Browser group (0 Turn-1 tokens when unmounted)
+        if not self.registry.get_tool("browser_open"):
+            self.browser_session = register_browser_tools(
+                self.registry,
+                config.workspace_dir,
+                obs_cache=self.obs_cache,
+            )
+        if self.mcp_manager is not None:
+            self.mcp_manager.register_lazy_tools(self.registry)
 
     def undo_last_turn(self) -> list[str]:
         restored = self.checkpoints.undo_last()
@@ -185,6 +198,10 @@ class HarnessEngine:
 
         if xray_text:
             briefing_parts.append(xray_text)
+        if self.mcp_manager is not None:
+            mcp_idx_line = self.mcp_manager.format_briefing_index()
+            if mcp_idx_line:
+                briefing_parts.append(mcp_idx_line)
         briefing = "\n\n".join(briefing_parts)
 
         # 2. Complexity triage (Cohesive single-loop FAST default vs high-bar PLANNED)

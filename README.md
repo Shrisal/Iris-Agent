@@ -1,6 +1,19 @@
 # Iris Agent
 
-**Iris Agent** is a token-efficient, multi-model AI agent harness with a **Planner + Disposable Executor** loop, **4-Layer Local Knowledge Engine**, **Hermes-compatible CLI & `~/.iris` config**, rich **Terminal UI**, **cross-platform shell support**, and a **multi-platform messaging gateway**.
+**Iris Agent (`v0.5.0`)** is a token-efficient, multi-model AI agent harness with a **Zero-Bloat Lazy MCP Client**, **Lazy Compact-ARIA Browser Automation**, **Planner + Disposable Executor** loop, **4-Layer Local Knowledge Engine**, **Hermes-compatible CLI & `~/.iris` config**, rich **Terminal UI**, **cross-platform shell support**, and a **multi-platform messaging gateway**.
+
+## Iris Agent vs. `NousResearch/hermes-agent`
+
+| Capability | Iris Agent `v0.5.0` | `NousResearch/hermes-agent` |
+| :--- | :--- | :--- |
+| **MCP Client (`stdio` + HTTP/SSE)** | **Built-in zero-dep, `0` Turn-1 schema tokens** (SQLite FTS5 lazy index + `iris mcp import`) | Supported (eager tool schemas in prompt) |
+| **Browser Automation** | **Lazy Compact-ARIA (`[eN]` refs, `0` Turn-1 tokens)** + 6-category `WebFirewall` | Supported (always-on schema bloat) |
+| **Context Efficiency** | Disposable Executor scratchpads + Observation Folding + Workspace X-Ray | Flat growing history (~12K–14K Turn-1 tokens) |
+| **Budget Guardrails** | Per-token/request/image `BillingFirewall` + persistent `SpendLedger` caps | Manual monitoring |
+| **Undo / Checkpoints** | Built-in `/undo` turn file-diff rollback | Manual git |
+| **Providers** | 28 cloud & local providers (OpenRouter, Anthropic, OpenAI, Gemini, Ollama, LM Studio, vLLM) | Multi-provider |
+| **Windows Native Shell** | First-class PowerShell 5.1/7+ support | POSIX/WSL2-oriented |
+| **Benchmarks** | Auditable `benchmarks/REPRODUCE.md` + Real-Hermes adapter + BFCL Mini + Local VRAM track | Self-reported |
 
 ## Install
 
@@ -38,6 +51,8 @@ iris import-hermes            # Import compatible config & SKILL.md files from ~
 
 ## Key Features
 
+- **Zero-Bloat Lazy MCP Client (`iris mcp`):** Built-in zero-dep `stdio` + Streamable HTTP/SSE client with `iris mcp import` (Claude Desktop, Cursor, VS Code, Hermes configs). Indexes tools locally in SQLite FTS5 (`0` Turn-1 schema tokens when unused) and scrubs parent `.env` secrets automatically. See [`docs/MCP.md`](docs/MCP.md).
+- **Lazy Compact-ARIA Browser Automation (`group="browser"`):** Optional `[browser]` extra (`pip install "iris-agent[browser]"`) providing 4 ultra-lean primitives (`browser_open`, `browser_snapshot`, `browser_act`, `browser_screenshot`) with `[eN]` refs, `WebFirewall` SSRF/CAPTCHA protection, and `0` Turn-1 tokens when unused. See [`docs/BROWSER.md`](docs/BROWSER.md).
 - **Planner + Disposable Executor Loop:** Splits complex tasks into concise steps with isolated scratchpads and verified receipts to minimize quadratic context growth.
 - **4-Layer Local Knowledge Engine (SQLite + FTS5):** Scoped Briefing Cards, Pitfall Ledger, reusable `SKILL.md` playbooks (with compiled tools), and Async Librarian.
 - **Workspace X-Ray & Context Folding:** Hot-file preloading, AST signatures, static diagnostics, threshold observation folding, and `/undo` checkpoints.
@@ -57,6 +72,7 @@ iris import-hermes            # Import compatible config & SKILL.md files from ~
 | `iris model [id\|auto]` | View or switch the active model |
 | `iris sessions [list\|show\|export\|delete]` | Manage saved sessions |
 | `iris skills [list\|show\|search\|import-hermes]` | Manage `SKILL.md` playbooks |
+| `iris mcp [list\|add\|remove\|test\|import]` | Manage zero-bloat lazy MCP servers (`stdio` + HTTP/SSE) |
 | `iris status` / `iris doctor` / `iris usage` | Diagnostics, config check, and token/budget report |
 | `iris backup [create\|list\|restore]` | Snapshot or restore `~/.iris` |
 | `iris import-hermes` (`migrate`) | Import config & skills from `~/.hermes` |
@@ -79,6 +95,20 @@ Head-to-head evaluation against **Hermes Baseline** (flat-history ReAct agent us
 - **`3.53x` better Tokens/Pass** (`26,050` vs. `91,992`)
 - **`3.54x` better Cost/Pass** (`$0.00366` vs. `$0.01297`)
 - **Three `9/9 (100%)` Clean Sweeps** (`Qwen MoE`, `DeepSeek`, `Compact 24B-32B`)
+
+### `v0.5.0` Live BFCL Multi-Turn Mini (`benchmarks/REPRODUCE.md`)
+
+Pinned model: `qwen/qwen3-235b-a22b-2507` | Trajectory SHA-256: `fa04e23185e40cace0ddf18e34ca8dbd087e2dcbd1ad4b80a56581385a6fee29`
+
+| Task | Iris Pass | Iris Prompt Tok | Iris Cost | Baseline Pass | Baseline Prompt Tok | Baseline Cost |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| `bfcl_mt_01_file_fix_verify` | PASS | 6,632 | $0.000538 | PASS | 4,770 | $0.000378 |
+| `bfcl_mt_02_clamp_guard` | PASS | 52,650 | $0.004583 | PASS | 15,427 | $0.001272 |
+| `bfcl_mt_03_json_filter` | PASS | 14,341 | $0.001313 | PASS | 4,868 | $0.000476 |
+| `bfcl_mt_04_string_slug` | PASS | 6,626 | $0.000504 | PASS | 4,783 | $0.000398 |
+| **TOTAL (4/4 Tasks)** | **`4/4`** | **80,249** | **$0.006938** | **`4/4`** | **29,848** | **$0.002524** |
+
+> *Note:* In BFCL Mini, Iris runs each follow-up prompt as a separate `engine.run_task()` turn (full X-Ray + verification), whereas the flat baseline concatenates both prompts in one shot. The `real-hermes` (`NousResearch/hermes-agent` v1.1.1) and `local-vram` (RTX 5070 / Ollama) tracks are ready to run via [`benchmarks/REPRODUCE.md`](benchmarks/REPRODUCE.md); live execution was skipped on this host because upstream `hermes-agent` v1.1.1 requires Python `>=3.14` (host has `3.13.5`) and Ollama was offline with no pulled models.
 
 ## Running Tests
 

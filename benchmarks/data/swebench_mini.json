@@ -1,0 +1,32 @@
+[
+  {
+    "instance_id": "iris-mini__parser-001",
+    "repo": "mini/parser",
+    "problem_statement": "parse_kv('a=1;b=2=3') raises ValueError because it splits on '=' without maxsplit=1. Fix parse_kv in kv.py so values containing '=' are preserved.",
+    "files": {
+      "kv.py": "def parse_kv(raw: str) -> dict[str, str]:\n    out = {}\n    for part in raw.split(';'):\n        if not part.strip():\n            continue\n        k, v = part.split('=')\n        out[k.strip()] = v.strip()\n    return out\n",
+      "test_kv.py": "import unittest\nfrom kv import parse_kv\nclass TestKV(unittest.TestCase):\n    def test_equals_in_value(self):\n        self.assertEqual(parse_kv('a=1;b=2=3'), {'a': '1', 'b': '2=3'})\n"
+    },
+    "test_cmd": ["python", "-m", "unittest", "test_kv.py"]
+  },
+  {
+    "instance_id": "iris-mini__pagination-002",
+    "repo": "mini/pagination",
+    "problem_statement": "paginate(items, page=2, size=3) returns off-by-one slice starting at index 6 instead of 3. Fix paginate in paging.py.",
+    "files": {
+      "paging.py": "def paginate(items: list, page: int = 1, size: int = 10) -> list:\n    start = page * size\n    return items[start:start + size]\n",
+      "test_paging.py": "import unittest\nfrom paging import paginate\nclass TestPaging(unittest.TestCase):\n    def test_pages(self):\n        data = [1, 2, 3, 4, 5, 6, 7]\n        self.assertEqual(paginate(data, 1, 3), [1, 2, 3])\n        self.assertEqual(paginate(data, 2, 3), [4, 5, 6])\n"
+    },
+    "test_cmd": ["python", "-m", "unittest", "test_paging.py"]
+  },
+  {
+    "instance_id": "iris-mini__retry-003",
+    "repo": "mini/retry",
+    "problem_statement": "backoff_delay(attempt, base=1.0, cap=10.0) ignores cap and grows unbounded. Fix backoff_delay in backoff.py so it never exceeds cap.",
+    "files": {
+      "backoff.py": "def backoff_delay(attempt: int, base: float = 1.0, cap: float = 10.0) -> float:\n    return base * (2 ** attempt)\n",
+      "test_backoff.py": "import unittest\nfrom backoff import backoff_delay\nclass TestBackoff(unittest.TestCase):\n    def test_capped(self):\n        self.assertEqual(backoff_delay(0, 1.0, 10.0), 1.0)\n        self.assertEqual(backoff_delay(5, 1.0, 10.0), 10.0)\n"
+    },
+    "test_cmd": ["python", "-m", "unittest", "test_backoff.py"]
+  }
+]

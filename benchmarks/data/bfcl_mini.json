@@ -1,0 +1,98 @@
+[
+  {
+    "id": "bfcl_mt_01_file_fix_verify",
+    "category": "multi_turn_coding",
+    "filename": "math_util.py",
+    "initial_code": "def multiply(a: int, b: int) -> int:\n    return a + b\n",
+    "turns": [
+      "Fix multiply() in math_util.py so it multiplies a and b instead of adding.",
+      "Now run python -c \"from math_util import multiply; print(multiply(6, 7))\" and report the output."
+    ],
+    "verify_cmd": "from math_util import multiply; assert multiply(6, 7) == 42 and multiply(-3, 5) == -15",
+    "expected_in_answer": "42"
+  },
+  {
+    "id": "bfcl_mt_02_clamp_guard",
+    "category": "multi_turn_coding",
+    "filename": "clamp.py",
+    "initial_code": "def clamp(val: float, low: float, high: float) -> float:\n    if val < low:\n        return low\n    return val\n",
+    "turns": [
+      "Update clamp() in clamp.py so values above high return high.",
+      "Raise ValueError if low > high, and verify with python -c."
+    ],
+    "verify_cmd": "from clamp import clamp; assert clamp(12, 0, 10) == 10 and clamp(-1, 0, 10) == 0\ntry:\n    clamp(1, 5, 2)\n    raise AssertionError('expected ValueError')\nexcept ValueError:\n    pass",
+    "expected_in_answer": ""
+  },
+  {
+    "id": "bfcl_mt_03_json_filter",
+    "category": "multi_turn_data",
+    "filename": "records.json",
+    "initial_code": "[{\"name\": \"a\", \"score\": 91}, {\"name\": \"b\", \"score\": 44}, {\"name\": \"c\", \"score\": 78}]\n",
+    "turns": [
+      "Create filter_scores.py that reads records.json and writes passed.json containing only items with score >= 75.",
+      "Run filter_scores.py and report how many records passed."
+    ],
+    "verify_cmd": "import json; d=json.load(open('passed.json')); assert len(d)==2 and {x['name'] for x in d}=={'a','c'}",
+    "expected_in_answer": "2"
+  },
+  {
+    "id": "bfcl_mt_04_string_slug",
+    "category": "multi_turn_coding",
+    "filename": "slug.py",
+    "initial_code": "def slugify(text: str) -> str:\n    return text.lower().replace(' ', '_')\n",
+    "turns": [
+      "Fix slugify() in slug.py to use hyphens '-', strip leading/trailing whitespace, and collapse repeated spaces.",
+      "Verify slugify('  Hello   World  ') == 'hello-world' via python -c."
+    ],
+    "verify_cmd": "from slug import slugify; assert slugify('  Hello   World  ') == 'hello-world'",
+    "expected_in_answer": "hello-world"
+  },
+  {
+    "id": "bfcl_mt_05_dedupe_order",
+    "category": "multi_turn_coding",
+    "filename": "dedupe.py",
+    "initial_code": "def dedupe(items: list) -> list:\n    return list(set(items))\n",
+    "turns": [
+      "Update dedupe() in dedupe.py so it removes duplicates while preserving original insertion order.",
+      "Verify dedupe([3, 1, 2, 1, 3]) == [3, 1, 2]."
+    ],
+    "verify_cmd": "from dedupe import dedupe; assert dedupe([3, 1, 2, 1, 3]) == [3, 1, 2]",
+    "expected_in_answer": "[3, 1, 2]"
+  },
+  {
+    "id": "bfcl_mt_06_safe_div",
+    "category": "multi_turn_coding",
+    "filename": "safediv.py",
+    "initial_code": "def safe_div(a: float, b: float, default: float = 0.0) -> float:\n    return a / b\n",
+    "turns": [
+      "Fix safe_div() in safediv.py to return default when b == 0 instead of raising ZeroDivisionError.",
+      "Verify both safe_div(10, 2) and safe_div(10, 0, -1)."
+    ],
+    "verify_cmd": "from safediv import safe_div; assert safe_div(10, 2) == 5.0 and safe_div(10, 0, -1) == -1",
+    "expected_in_answer": ""
+  },
+  {
+    "id": "bfcl_mt_07_csv_sum",
+    "category": "multi_turn_data",
+    "filename": "sales.csv",
+    "initial_code": "item,amount\napple,10\nbanana,25\ncherry,15\n",
+    "turns": [
+      "Create total_sales.py that reads sales.csv using csv.DictReader and prints the integer sum of amount.",
+      "Run total_sales.py and report the exact total."
+    ],
+    "verify_cmd": "import subprocess, sys; out=subprocess.check_output([sys.executable,'total_sales.py'], text=True); assert '50' in out",
+    "expected_in_answer": "50"
+  },
+  {
+    "id": "bfcl_mt_08_config_merge",
+    "category": "multi_turn_coding",
+    "filename": "cfg.py",
+    "initial_code": "def merge_cfg(base: dict, override: dict) -> dict:\n    return override\n",
+    "turns": [
+      "Fix merge_cfg() in cfg.py so it returns a new dict containing base updated with override without mutating base.",
+      "Verify with python -c that base is unchanged."
+    ],
+    "verify_cmd": "from cfg import merge_cfg; b={'a':1,'b':2}; o={'b':3,'c':4}; r=merge_cfg(b,o); assert r=={'a':1,'b':3,'c':4} and b=={'a':1,'b':2}",
+    "expected_in_answer": ""
+  }
+]

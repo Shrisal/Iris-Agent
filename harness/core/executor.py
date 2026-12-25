@@ -88,6 +88,10 @@ _WEB_INTENT_RE = re.compile(
     r"\b(?:web|search|online|internet|http|https|url|urls|rfc|spec|specification|documentation|fetch|lookup|web_search|web_fetch)\b",
     re.IGNORECASE,
 )
+_BROWSER_INTENT_RE = re.compile(
+    r"\b(?:browser|playwright|navigate|click|screenshot|fill\s+form|open\s+page|browser_open|browser_snapshot|browser_act|aria\s+snapshot)\b",
+    re.IGNORECASE,
+)
 _EXPLICIT_WEB_RE = re.compile(r"\b(?:web_search|web_fetch|search the web|fetch all|safely web_fetch)\b", re.IGNORECASE)
 _READONLY_INTENT_RE = re.compile(
     r"(?:"
@@ -162,10 +166,15 @@ class DisposableExecutor:
         # Fresh isolated scratchpad — zero bleed from previous steps!
         self.registry.current_objective = step.objective  # type: ignore[attr-defined]
         self.registry.unmount_lazy_groups()
-        # Conditional lazy mounting: only mount `web` when prompt genuinely needs web access,
+        # Conditional lazy mounting: only mount `web`/`browser`/`mcp:*` when prompt genuinely needs them,
         # and auto-mount `compiled` whenever graduated 1-call tools exist!
         if _should_mount_web(step.objective, knowledge_slice) and "web" in self.registry.available_groups():
             self.registry.mount_group("web")
+        if _BROWSER_INTENT_RE.search(step.objective or "") and "browser" in self.registry.available_groups():
+            self.registry.mount_group("browser")
+        mcp_mgr = getattr(self, "mcp_manager", None)
+        if mcp_mgr is not None:
+            mcp_mgr.auto_mount_for_query(step.objective, self.registry)
         if "compiled" in self.registry.available_groups():
             self.registry.mount_group("compiled")
         budget = TokenBudgetAccountant(profile.max_context_tokens)
@@ -269,11 +278,17 @@ class DisposableExecutor:
         unchanged_cmd_streak: dict[tuple[str, str], int] = {}
 
         # Lock static tool schemas for the entire step so OpenRouter KV prompt cache stays hot
-        allowed_names = set(profile.allowed_tools) | self._lazy_mounted_names()
-        unmounted_extra_groups = set(self.registry.available_groups().keys()) - {"core", "web", "compiled"}
-        if not unmounted_extra_groups:
-            allowed_names.discard("load_capability_group")
-        static_schemas = self.registry.get_schemas(allowed_names=allowed_names)
+        def _compute_schemas() -> list[dict[str, Any]]:
+            allowed_names = set(profile.allowed_tools) | self._lazy_mounted_names()
+            if self.registry.get_tool("search_mcp_tools") is not None:
+                allowed_names.add("search_mcp_tools")
+            unmounted_extra_groups = set(self.registry.available_groups().keys()) - {"core", "web", "compiled"}
+            if not unmounted_extra_groups:
+                allowed_names.discard("load_capability_group")
+            return self.registry.get_schemas(allowed_names=allowed_names)
+
+        static_schemas = _compute_schemas()
+        mounted_snapshot = self.registry.mounted_groups()
 
         for _ in range(self.config.max_executor_turns_per_step):
             turns_used += 1
@@ -864,6 +879,12 @@ class DisposableExecutor:
                         content=output,
                     )
                 )
+                # Refresh schemas immediately if a lazy group (e.g., MCP or browser) was mounted mid-step
+                if tc.name in ("load_capability_group", "search_mcp_tools"):
+                    now_mounted = self.registry.mounted_groups()
+                    if now_mounted != mounted_snapshot:
+                        mounted_snapshot = now_mounted
+                        static_schemas = _compute_schemas()
 
             last_turn_had_ast_bug_warning = turn_had_ast_bug_warning
             last_turn_had_failure = (turn_had_failure and not turn_had_passing_cmd_at_end) or turn_had_ast_bug_warning
