@@ -87,7 +87,14 @@ class BillingFirewall:
     # ------------------------------------------------------------------
     def check_registry_gate(self, model: ModelInfo) -> None:
         """Raise BillingFirewallError if a model violates pricing policy."""
-        if model.provider == "ollama":
+        if model.provider != "openrouter":
+            if (
+                model.prompt_cost < 0
+                or model.completion_cost < 0
+                or model.request_cost < 0
+                or model.image_cost < 0
+            ):
+                raise BillingFirewallError("LOCK-1", "Unknown/negative pricing rejected.", model.model_id)
             return
 
         ok, reason = _model_within_price_ceiling(model, self.config)
@@ -130,7 +137,20 @@ class BillingFirewall:
         run_cap_usd: float | None = None,
     ) -> str | None:
         """Final immutable check on resolved model cost, payload guards, and spend caps."""
-        if model.provider == "ollama":
+        if model.provider != "openrouter":
+            payload_model = str(payload.get("model") or "")
+            if payload_model != model.model_id:
+                raise BillingFirewallError(
+                    "LOCK-3",
+                    f"Payload model '{payload_model}' does not match verified model '{model.model_id}'.",
+                    model.model_id,
+                )
+            if model.provider != "ollama" and spend_ledger is not None:
+                return spend_ledger.check_budget(
+                    self.config,
+                    task_id=task_id,
+                    run_cap_usd=run_cap_usd,
+                )
             return None
 
         payload_model = str(payload.get("model") or "")

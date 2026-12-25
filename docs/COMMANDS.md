@@ -8,7 +8,8 @@
 | `iris chat -p "<prompt>"` | Run a single non-interactive prompt |
 | `iris setup` | Interactive setup wizard (also supports `--non-interactive`) |
 | `iris config [show\|get\|set\|edit\|path\|check]` | Manage `~/.iris/config.yaml` |
-| `iris model [id\|auto]` | View or switch the active model |
+| `iris model [id\|provider:model\|auto]` | View or switch the active model |
+| `iris provider [list\|set <p> [m]\|set-key <p> <k>]` | List all 28 providers, switch active provider, or save API key |
 | `iris sessions [list\|show\|export\|delete]` | Manage saved sessions |
 | `iris skills [list\|show\|search\|import-hermes]` | Manage `SKILL.md` playbooks |
 | `iris tools [list]` | List registered tools |
@@ -24,7 +25,7 @@
 
 Type `/help` (or `/commands`) inside any session to list all commands grouped by category:
 - **Session:** `/new`, `/reset`, `/clear`, `/history`, `/save`, `/retry`, `/undo`, `/rollback`, `/title`, `/sessions`, `/resume`, `/branch`, `/fork`, `/worktree`, `/compress`, `/compact`, `/backup`, `/plan`, `/goal`, `/refine`, `/review`, `/queue`, `/stop`, `/pause`
-- **Configuration:** `/config`, `/model`, `/models`, `/personality`, `/reasoning`, `/skin`, `/statusbar`, `/timestamps`, `/verbose`, `/yolo`, `/approvals`
+- **Configuration:** `/config`, `/model`, `/models`, `/providers` (`/provider`), `/personality`, `/reasoning`, `/skin`, `/statusbar`, `/timestamps`, `/verbose`, `/yolo`, `/approvals`
 - **Tools & Skills:** `/tools`, `/toolsets`, `/skills`, `/memory`, `/knowledge`, `/pitfalls`, `/learn`, `/forget`, `/init`, `/reload`
 - **Info & Exit:** `/help`, `/palette`, `/status`, `/context`, `/usage`, `/budget`, `/preflight`, `/diff`, `/copy`, `/platforms`, `/version`, `/debug`, `/quit`, `/exit`
 - **Bang Shell:** Prefix any command with `!` (e.g., `!git status`) to run it locally in the workspace.

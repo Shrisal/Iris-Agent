@@ -25,8 +25,8 @@ def test_tui_themes_and_rendering(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
     assert "/help" in banner
 
     status = tui.format_status_bar()
-    assert "tok=" in status
-    assert "sandbox=" in status
+    assert "tok " in status
+    assert "sbx:" in status
 
     palette = tui.format_palette("mod")
     assert "/model" in palette

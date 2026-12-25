@@ -184,8 +184,15 @@ def build_parser() -> argparse.ArgumentParser:
     p_cfg.add_argument("value", nargs="?", default=None)
 
     # model
-    p_model = sub.add_parser("model", help="View or switch active model")
+    p_model = sub.add_parser("model", help="View or switch active model (supports <provider>:<model>)")
     p_model.add_argument("target", nargs="?", default="")
+
+    # provider / providers
+    p_prov = sub.add_parser("provider", aliases=["providers"], help="List providers, switch active provider, or save a provider API key")
+    p_prov.add_argument("action", nargs="?", default="list", choices=["list", "set", "set-key"])
+    p_prov.add_argument("provider_name", nargs="?", default="")
+    p_prov.add_argument("value", nargs="?", default="")
+    p_prov.add_argument("--global", dest="persist", action="store_true", help="Persist selection to config.yaml")
 
     # sessions
     p_sess = sub.add_parser("sessions", help="List, show, export, or delete saved sessions")
@@ -233,6 +240,8 @@ def _known_commands() -> set[str]:
         "setup",
         "config",
         "model",
+        "provider",
+        "providers",
         "sessions",
         "skills",
         "tools",
@@ -322,6 +331,28 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
 
     app = HarnessApp()
+    if args.command in ("provider", "providers"):
+        from harness.router.providers import get_provider
+
+        if args.action == "set-key":
+            pdef = get_provider(args.provider_name)
+            if pdef is None or not pdef.api_key_env_vars or not args.value:
+                print("Usage: iris provider set-key <provider> <api_key>", file=sys.stderr)
+                return 2
+            cm = ConfigManager()
+            save_env_secret(pdef.api_key_env_vars[0], args.value, cm.env_path)
+            print(f"Saved {pdef.api_key_env_vars[0]} to {cm.env_path}")
+            return 0
+        app = HarnessApp()
+        cmd_parts = ["/providers", args.action]
+        if args.provider_name:
+            cmd_parts.append(args.provider_name)
+        if args.value:
+            cmd_parts.append(args.value)
+        if args.persist:
+            cmd_parts.append("--global")
+        print(asyncio.run(app.handle_command(" ".join(cmd_parts))))
+        return 0
     if args.command == "model":
         out = asyncio.run(app.handle_command(f"/model {args.target}".strip()))
         print(out)

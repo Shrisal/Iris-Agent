@@ -135,3 +135,38 @@ def load_api_key(
                 return val, f"file:{env_path.name}:{name}"
 
     return None, None
+
+
+def load_provider_credentials(
+    provider_id: str,
+    workspace_dir: Path | None = None,
+    redactor: SecretRedactor | None = None,
+) -> tuple[str | None, str | None]:
+    """Load API key for any registered provider (env first, then workspace/IRIS_HOME .env files)."""
+    from harness.router.providers import get_provider
+
+    pdef = get_provider(provider_id)
+    if pdef is None:
+        return None, None
+    if not pdef.api_key_env_vars:
+        return None, None
+    return load_api_key(
+        workspace_dir=workspace_dir,
+        redactor=redactor,
+        env_names=pdef.api_key_env_vars,
+    )
+
+
+def register_all_env_secrets(
+    workspace_dir: Path | None = None,
+    redactor: SecretRedactor | None = None,
+) -> int:
+    """Register all secret-looking keys across discovered .env files with SecretRedactor."""
+    active_redactor = redactor or DEFAULT_REDACTOR
+    before = active_redactor.registered_count
+    for env_path in discover_env_files(workspace_dir):
+        parsed = parse_env_file(env_path)
+        for k, v in parsed.items():
+            if v and any(tok in k.upper() for tok in ("KEY", "TOKEN", "SECRET", "PASS")):
+                active_redactor.register(v)
+    return active_redactor.registered_count - before

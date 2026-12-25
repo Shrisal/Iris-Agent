@@ -14,7 +14,7 @@ from typing import Any
 
 from harness import __version__
 from harness.cli.commands import COMMAND_LOOKUP, filter_commands, format_help
-from harness.config.env_loader import load_api_key
+from harness.config.env_loader import load_api_key, load_provider_credentials, register_all_env_secrets
 from harness.config.manager import ConfigManager
 from harness.config.settings import HarnessConfig
 from harness.context.cache import ObservationCache
@@ -29,6 +29,7 @@ from harness.knowledge.skills import SkillManager
 from harness.knowledge.store import KnowledgeStore
 from harness.router.firewall import BillingFirewallError
 from harness.router.models import Role
+from harness.router.providers import PROVIDERS, get_provider, parse_provider_model
 from harness.router.router import AdaptiveModelRouter, RouterExhaustedError
 from harness.telemetry.spend_ledger import SpendLedger
 from harness.telemetry.tracker import TelemetryTracker
@@ -64,6 +65,7 @@ class HarnessApp:
             self.config.preferred_model_id = model_override
 
         self.api_key, self.key_source = load_api_key(self.config.workspace_dir, redactor=DEFAULT_REDACTOR)
+        register_all_env_secrets(self.config.workspace_dir, redactor=DEFAULT_REDACTOR)
         self.spend_ledger = SpendLedger(self.config.db_path)
         self.router = AdaptiveModelRouter(
             self.config,
@@ -501,13 +503,17 @@ class HarnessApp:
         if cmd == "config":
             return self._handle_config(arg)
 
+        if cmd == "providers":
+            return self._handle_providers(arg)
+
         if cmd == "model":
             persist = "--global" in arg
             clean_arg = arg.replace("--global", "").strip()
             if not clean_arg:
+                active_prov = self.config.active_provider or "openrouter"
                 active = self.config.preferred_model_id or "auto"
-                lines = [f"Active model: {active}"]
-                if self.api_key:
+                lines = [f"Active provider: {active_prov} | Active model: {active}"]
+                if active_prov == "openrouter" and self.api_key:
                     report = await self.router.refresh_catalog()
                     lines.append("Top qualifying models:")
                     for m in report.qualifying_models[:10]:
@@ -516,24 +522,46 @@ class HarnessApp:
                         )
                 return "\n".join(lines)
             if clean_arg.lower() == "auto":
+                self.config.active_provider = "openrouter"
                 self.config.preferred_model_id = None
                 if persist:
+                    self.config_manager.set("model.provider", "openrouter", save=False)
                     self.config_manager.set("model.default", "auto")
-                return "Model selection reset to auto (best qualifying model)."
-            if not self.api_key:
-                self.config.preferred_model_id = clean_arg
+                return "Model selection reset to auto (openrouter)."
+
+            pdef, resolved_model = parse_provider_model(clean_arg, default_provider=self.config.active_provider)
+            if pdef.id != "openrouter":
+                self.config.active_provider = pdef.id
+                self.config.preferred_model_id = resolved_model
                 if persist:
-                    self.config_manager.set("model.default", clean_arg)
-                return f"Set preferred model to {clean_arg} (offline; will validate on next API call)."
+                    self.config_manager.set("model.provider", pdef.id, save=False)
+                    self.config_manager.set("model.default", resolved_model)
+                key, _ = load_provider_credentials(pdef.id, self.config.workspace_dir, redactor=DEFAULT_REDACTOR)
+                key_note = (
+                    "key=ready"
+                    if key or pdef.auth_type != "api_key"
+                    else f"key=MISSING (set {'/'.join(pdef.api_key_env_vars)})"
+                )
+                return f"Switched active provider/model to {pdef.id}:{resolved_model} ({key_note})."
+
+            if not self.api_key:
+                self.config.active_provider = "openrouter"
+                self.config.preferred_model_id = resolved_model
+                if persist:
+                    self.config_manager.set("model.provider", "openrouter", save=False)
+                    self.config_manager.set("model.default", resolved_model)
+                return f"Set preferred model to openrouter:{resolved_model} (offline; will validate on next API call)."
             report = await self.router.refresh_catalog()
-            match = next((m for m in report.qualifying_models if m.model_id == clean_arg), None)
+            match = next((m for m in report.qualifying_models if m.model_id == resolved_model), None)
             if match is None:
-                return f"Blocked/not found: '{clean_arg}' is not in the qualifying pool under the current price ceiling."
+                return f"Blocked/not found: '{resolved_model}' is not in the qualifying pool under the current price ceiling."
             self.router.firewall.check_registry_gate(match)
+            self.config.active_provider = "openrouter"
             self.config.preferred_model_id = match.model_id
             if persist:
+                self.config_manager.set("model.provider", "openrouter", save=False)
                 self.config_manager.set("model.default", match.model_id)
-            return f"Switched active model to {match.model_id} (Lock 1 PASS)."
+            return f"Switched active model to openrouter:{match.model_id} (Lock 1 PASS)."
 
         if cmd == "models":
             if not self.api_key:
@@ -688,6 +716,7 @@ class HarnessApp:
                 reloaded.append("config.yaml")
             if target in ("all", "env"):
                 self.api_key, self.key_source = load_api_key(self.config.workspace_dir, redactor=DEFAULT_REDACTOR)
+                register_all_env_secrets(self.config.workspace_dir, redactor=DEFAULT_REDACTOR)
                 self.router.api_key = self.api_key
                 self.router.catalog.api_key = self.api_key
                 reloaded.append(f".env ({self.key_source or 'missing'})")
@@ -794,6 +823,42 @@ class HarnessApp:
             self.config_manager.apply_to_harness_config(self.config)
             return f"Updated {parts[1]} = {new_val!r}"
         return "Usage: /config [show|get <key>|set <key> <val>|path|check]"
+
+    def _handle_providers(self, arg: str) -> str:
+        persist = "--global" in arg
+        clean = arg.replace("--global", "").strip()
+        parts = clean.split(maxsplit=2)
+        sub = parts[0].lower() if parts else "list"
+        if sub == "set" and len(parts) >= 2:
+            pdef = get_provider(parts[1])
+            if pdef is None:
+                return f"Unknown provider '{parts[1]}'. Run /providers to list all {len(PROVIDERS)} supported providers."
+            model_id = parts[2].strip() if len(parts) >= 3 else (pdef.default_model or "auto")
+            self.config.active_provider = pdef.id
+            self.config.preferred_model_id = None if (pdef.id == "openrouter" and model_id == "auto") else model_id
+            if persist:
+                self.config_manager.set("model.provider", pdef.id, save=False)
+                self.config_manager.set("model.default", model_id)
+            key, _ = load_provider_credentials(pdef.id, self.config.workspace_dir, redactor=DEFAULT_REDACTOR)
+            key_state = "ready" if key or pdef.auth_type != "api_key" else f"MISSING ({'/'.join(pdef.api_key_env_vars)})"
+            return f"Active provider set to {pdef.id} ({pdef.name}) | model: {model_id} | key: {key_state}"
+        if sub != "list":
+            return "Usage: /providers [list|set <provider> [model]] [--global]"
+        lines = [f"[Supported Providers ({len(PROVIDERS)}) — active: {self.config.active_provider}]"]
+        for p in PROVIDERS:
+            key, _ = load_provider_credentials(p.id, self.config.workspace_dir, redactor=DEFAULT_REDACTOR)
+            if p.auth_type == "none":
+                status = "ready (local)"
+            elif p.auth_type == "optional_key":
+                status = "ready (keyless ok)" if not key else "ready"
+            else:
+                status = "ready" if key else "unset"
+            env_hint = p.api_key_env_vars[0] if p.api_key_env_vars else "(none)"
+            marker = "*" if p.id == self.config.active_provider else " "
+            lines.append(
+                f"{marker} {p.id:<11} {status:<17} {p.transport:<18} {(p.default_model or 'auto')[:24]:<24} {env_hint}"
+            )
+        return "\n".join(lines)
 
     def _handle_tools(self, arg: str) -> str:
         parts = arg.split()
@@ -912,15 +977,17 @@ class HarnessApp:
         return "\n".join(lines)
 
     async def repl(self) -> None:
-        print(f"Iris Agent v{__version__} — Interactive CLI")
-        print(f"Key source: {self.key_source or 'MISSING'} | Type /help for commands, !cmd for shell, /exit to quit")
+        print(f"Iris Agent v{__version__} — Interactive CLI ({self.config.active_provider}:{self.config.preferred_model_id or 'auto'})")
+        print(f"Key source: {self.key_source or 'MISSING'} | /help commands · /providers 28 APIs · !cmd shell · /exit quit")
+        print("─" * 72)
+        turn_num = 0
         while not self.should_exit:
             if self.prompt_queue and not self.paused:
                 raw = self.prompt_queue.pop(0).strip()
-                print(f"\niris> {raw} [queued]")
+                print(f"\n❯ You › {raw} [queued]")
             else:
                 try:
-                    raw = input("\niris> ").strip()
+                    raw = input("\n❯ You › ").strip()
                 except (EOFError, KeyboardInterrupt):
                     print("\nBye.")
                     break
@@ -935,23 +1002,28 @@ class HarnessApp:
                 elif self.paused:
                     print("Execution is paused. Use '/pause off' to resume.")
                 else:
+                    turn_num += 1
+                    print(f"\n─── Turn {turn_num} " + "─" * 60)
                     streamed_any = False
 
                     def _on_tok(chunk: str) -> None:
                         nonlocal streamed_any
+                        if not streamed_any:
+                            print(f"\n◆ Iris · {self.config.active_provider}:{self.config.preferred_model_id or 'auto'}")
                         streamed_any = True
                         print(chunk, end="", flush=True)
 
                     res = await self.run_user_turn(
                         raw,
                         on_token=_on_tok,
-                        on_tool_event=lambda s: print(s, flush=True),
+                        on_tool_event=lambda s: print(f"  ├─ {s.lstrip('-> ').strip()}", flush=True),
                     )
                     if streamed_any:
                         print()
                     else:
+                        print(f"\n◆ Iris · {self.config.active_provider}:{self.config.preferred_model_id or 'auto'}")
                         print(res.answer)
-                    print(f"[{res.path.value} | retrieval={res.retrieval_ms:.1f}ms | steps={len(res.receipts)}]")
+                    print(f"  ╰─ {res.path.value} · retrieval={res.retrieval_ms:.1f}ms · steps={len(res.receipts)}")
                     if self.router.last_notice:
                         print(f"[Notice] {self.router.last_notice}")
             except (BillingFirewallError, RouterExhaustedError) as exc:

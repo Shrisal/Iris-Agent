@@ -225,6 +225,8 @@ class ConfigManager:
     def apply_to_harness_config(self, cfg: HarnessConfig) -> HarnessConfig:
         """Apply loaded YAML settings onto a HarnessConfig instance."""
         model = self._data.get("model") or {}
+        if model.get("provider"):
+            cfg.active_provider = str(model["provider"]).strip().lower()
         default_model = model.get("default")
         if default_model and str(default_model).lower() != "auto":
             cfg.preferred_model_id = str(default_model)
@@ -234,6 +236,11 @@ class ConfigManager:
             cfg.provider_sort = str(model["provider_sort"])
         if isinstance(model.get("role_overrides"), dict):
             cfg.role_model_overrides = {str(k): str(v) for k, v in model["role_overrides"].items() if v}
+
+        providers_cfg = self._data.get("providers") or {}
+        custom_urls = providers_cfg.get("custom_urls")
+        if isinstance(custom_urls, dict):
+            cfg.provider_base_urls = {str(k).lower(): str(v) for k, v in custom_urls.items() if v}
 
         budget = self._data.get("budget") or {}
         for k in (

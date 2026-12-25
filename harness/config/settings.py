@@ -43,9 +43,11 @@ class HarnessConfig:
     annual_budget_usd: float = 10.00
     benchmark_run_cap_usd: float = 0.15
 
-    # Pinned model support (still verified by all 3 firewall locks)
+    # Pinned model & provider support
+    active_provider: str = "openrouter"
     preferred_model_id: str | None = None
     role_model_overrides: dict[str, str] = field(default_factory=dict)
+    provider_base_urls: dict[str, str] = field(default_factory=dict)
 
     # Provider endpoints
     openrouter_base_url: str = "https://openrouter.ai/api/v1"
