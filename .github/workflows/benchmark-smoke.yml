@@ -1,0 +1,23 @@
+name: Benchmark Smoke
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    name: Receipt Verification & 50-MCP Scaling
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install package
+        run: pip install -e ".[dev]"
+      - name: Verify committed benchmark receipts
+        run: iris benchmark verify-receipts
+      - name: Verify 50-MCP lazy Turn-1 token savings
+        run: python -c "import json; from benchmarks.public_eval_adapter import measure_50mcp_turn1_schema_tokens; r = measure_50mcp_turn1_schema_tokens(); print(json.dumps(r)); assert r['token_savings_pct'] >= 90.0"

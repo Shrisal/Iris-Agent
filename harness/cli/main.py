@@ -269,6 +269,10 @@ def build_parser() -> argparse.ArgumentParser:
     # security-check (<3s self-audit)
     sub.add_parser("security-check", help="Run <3s containment, secret-scrubbing, SSRF, injection & billing self-audit")
 
+    # benchmark (CI receipt verification)
+    p_bm = sub.add_parser("benchmark", help="Benchmark utilities & cryptographic receipt verification")
+    p_bm.add_argument("bench_action", nargs="?", default="verify-receipts", choices=["verify-receipts"])
+
     # auth (Google OAuth / ADC / API key + OS Keychain set)
     p_auth = sub.add_parser("auth", help="Manage provider auth (Google OAuth/ADC & OS Keychain)")
     p_auth.add_argument("auth_provider", choices=["google", "set"])
@@ -345,6 +349,7 @@ def _known_commands() -> set[str]:
         "plugin",
         "plugins",
         "trace",
+        "benchmark",
         "security-check",
         "auth",
         "evolve",
@@ -727,6 +732,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _run_plugin(args)
     if args.command == "trace":
         return _run_trace(args)
+    if args.command == "benchmark":
+        from benchmarks.verify_receipts import verify_receipts
+
+        res = verify_receipts()
+        print(json.dumps(res, indent=2))
+        return 0 if res["ok"] else 1
     if args.command == "security-check":
         from harness.security.audit import run_security_self_audit
 
