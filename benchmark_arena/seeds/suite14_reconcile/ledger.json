@@ -1,0 +1,8 @@
+[
+  {"id": "ord_101", "status": "PAID", "amount_cents": 2500, "memo": "Annual plan"},
+  {"id": "ord_102", "status": "REFUNDED", "amount_cents": 1200, "memo": "Duplicate charge"},
+  {"id": "ord_103", "status": "PAID", "amount_cents": 4000, "memo": null},
+  {"id": "ord_104", "status": "PAID", "amount_cents": 1500, "memo": "  Addon seat  "},
+  {"id": "ord_105", "status": "REFUNDED", "amount_cents": 800, "memo": null},
+  {"id": "ord_106", "status": "PAID", "amount_cents": 3250, "memo": "Enterprise"}
+]

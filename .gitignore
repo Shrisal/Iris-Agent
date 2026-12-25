@@ -1,0 +1,34 @@
+# Secrets & local credentials
+.env
+.env.*
+ENVs/
+
+# Runtime & tool caches
+.harness_data/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.pytest_tmp/
+.sandbox_tmp/
+benchmark_arena/runs/
+benchmark_arena/arena_ours/
+benchmark_arena/arena_hermes/
+benchmark_arena/results/
+
+# Local planning documents
+PLAN.md
+BENCHMARK_PLAN.md
+Plan_v*.md
+
+# Backups, packaging & OS junk
+backups/
+benchmark_arena/runs_v*/
+*.egg-info/
+*.pyo
+*.pyd
+.DS_Store
+Thumbs.db
+
+# Local Iris home/test temp
+.iris/

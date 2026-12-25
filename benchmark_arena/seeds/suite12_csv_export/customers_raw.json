@@ -1,0 +1,17 @@
+[
+  {
+    "id": 1,
+    "name": "  José, García  ",
+    "city": "Madrid"
+  },
+  {
+    "id": 2,
+    "name": "Ada Lovelace",
+    "city": "London, UK"
+  },
+  {
+    "id": 3,
+    "name": "  Müller, Hans ",
+    "city": "München"
+  }
+]

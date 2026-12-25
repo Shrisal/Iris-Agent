@@ -1,0 +1,40 @@
+# Clean-room container jail templates for AI Harness v1 and Hermes benchmarks.
+# Single bind mount only (/workspace), read-only rootfs, all caps dropped, no host secrets.
+services:
+  arena_ours:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 128
+    mem_limit: 1024m
+    cpus: 2.0
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=128m
+    volumes:
+      - ../benchmark_arena/arena_ours:/workspace:rw
+    working_dir: /workspace
+    network_mode: none
+
+  arena_hermes:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 128
+    mem_limit: 1024m
+    cpus: 2.0
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=128m
+    volumes:
+      - ../benchmark_arena/arena_hermes:/workspace:rw
+    working_dir: /workspace
+    network_mode: none

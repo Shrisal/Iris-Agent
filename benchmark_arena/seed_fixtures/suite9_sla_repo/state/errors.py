@@ -1,0 +1,1 @@
+class TransitionError(RuntimeError): pass
