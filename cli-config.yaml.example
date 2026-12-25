@@ -1,0 +1,95 @@
+# Iris Agent CLI Configuration
+# Copy settings from this example into ~/.iris/config.yaml, or use
+# `iris config set <section.key> <value>` to update your configuration.
+# Secret API keys belong in ~/.iris/.env (see .env.example).
+
+_config_version: 1
+
+# =============================================================================
+# Model & Provider Routing
+# =============================================================================
+model:
+  default: "auto"  # "auto" or an explicit OpenRouter model ID
+  provider: "openrouter"
+  base_url: "https://openrouter.ai/api/v1"
+  provider_sort: null  # optional: "throughput" | "price" | "latency"
+  reasoning: "auto"    # "auto" | "off" | "low" | "medium" | "high"
+  role_overrides: {}   # optional per-role pins: planner, executor, verifier, librarian
+
+# =============================================================================
+# Budget & Spend Guardrails
+# =============================================================================
+budget:
+  max_input_price_per_million: 0.40
+  max_output_price_per_million: 1.20
+  max_request_fee: 0.0
+  max_image_fee: 0.0
+  single_task_cap_usd: 0.05
+  daily_cap_usd: 0.25
+  monthly_soft_warn_usd: 0.75
+  monthly_hard_cap_usd: 1.20
+  annual_budget_usd: 10.00
+
+# =============================================================================
+# Fallback Providers & Retries
+# =============================================================================
+providers:
+  ollama:
+    enabled: false
+    base_url: "http://localhost:11434"
+    default_model: "llama3.2"
+  retries:
+    max_retries: 3
+    requests_per_minute: 30.0
+    http_timeout_sec: 60.0
+
+# =============================================================================
+# Display & Terminal UI
+# =============================================================================
+display:
+  skin: "iris"         # iris | midnight | matrix | amber | mono
+  tui: true            # auto-falls back to plain REPL on non-TTY streams
+  statusbar: true
+  timestamps: false
+  verbose: "normal"    # quiet | normal | verbose
+  personality: null    # concise | architect | mentor | hacker | null
+
+# =============================================================================
+# Session & Context Folding
+# =============================================================================
+session:
+  max_history_pairs: 6
+  fold_after_turns: 2
+  fold_threshold_tokens: 3200
+  max_executor_turns_per_step: 14
+  max_plan_steps: 3
+
+# =============================================================================
+# Tools & Sandbox
+# =============================================================================
+tools:
+  sandbox_mode: true
+  approval_mode: "normal"  # strict | normal | yolo
+  disabled: []
+
+# =============================================================================
+# Messaging Gateway (`iris gateway`)
+# =============================================================================
+gateway:
+  host: "127.0.0.1"
+  port: 8787
+  auth_token: ""           # or set IRIS_GATEWAY_TOKEN in ~/.iris/.env
+  allowed_users: []        # optional user ID allowlist
+  allowed_chats: []        # optional chat/channel ID allowlist
+  platforms:
+    telegram:
+      enabled: false
+      poll_interval_sec: 1.5
+    slack:
+      enabled: false
+      default_channel: ""
+    discord:
+      enabled: false
+      channel_ids: []
+    webhook:
+      enabled: true

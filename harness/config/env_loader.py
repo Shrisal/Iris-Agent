@@ -23,14 +23,62 @@ _KEY_NAMES = ("OPENROUTER_API_KEY", "API_KEY")
 
 
 def discover_env_files(workspace_dir: Path | None = None) -> list[Path]:
-    """Return existing env candidate files under workspace_dir in priority order."""
+    """Return existing env candidate files under workspace_dir and IRIS_HOME in priority order."""
     base = (workspace_dir or Path.cwd()).resolve()
     found: list[Path] = []
     for rel in _CANDIDATE_REL_PATHS:
         candidate = base / rel
         if candidate.is_file():
             found.append(candidate)
+    # Also check user home (~/.iris/.env or $IRIS_HOME/.env)
+    env_home = os.environ.get("IRIS_HOME", "").strip()
+    iris_home = Path(env_home).expanduser().resolve() if env_home else (Path.home() / ".iris").resolve()
+    home_env = iris_home / ".env"
+    if home_env.is_file() and home_env not in found:
+        found.append(home_env)
     return found
+
+
+def save_env_secret(
+    key: str,
+    value: str,
+    env_path: Path | None = None,
+    redactor: SecretRedactor | None = None,
+) -> Path:
+    """Persist or update a KEY=VALUE entry in `~/.iris/.env` and register it with SecretRedactor."""
+    clean_key = key.strip()
+    clean_val = value.strip()
+    if not clean_key:
+        raise ValueError("Environment variable name cannot be empty.")
+    if env_path is None:
+        env_home = os.environ.get("IRIS_HOME", "").strip()
+        iris_home = Path(env_home).expanduser().resolve() if env_home else (Path.home() / ".iris").resolve()
+        env_path = iris_home / ".env"
+    env_path = env_path.expanduser().resolve()
+    env_path.parent.mkdir(parents=True, exist_ok=True)
+    lines: list[str] = []
+    replaced = False
+    if env_path.is_file():
+        for raw in env_path.read_text(encoding="utf-8", errors="replace").splitlines():
+            stripped = raw.strip()
+            if stripped and not stripped.startswith("#") and "=" in stripped:
+                existing_k = stripped.split("=", 1)[0].strip()
+                if existing_k == clean_key:
+                    lines.append(f"{clean_key}={clean_val}")
+                    replaced = True
+                    continue
+            lines.append(raw)
+    if not replaced:
+        lines.append(f"{clean_key}={clean_val}")
+    env_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    try:
+        os.chmod(env_path, 0o600)
+    except OSError:
+        pass
+    active_redactor = redactor or DEFAULT_REDACTOR
+    if clean_val:
+        active_redactor.register(clean_val)
+    return env_path
 
 
 def parse_env_file(path: Path) -> dict[str, str]:

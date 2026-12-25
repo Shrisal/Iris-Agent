@@ -3,9 +3,11 @@ requires = ["setuptools>=68.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "ai-harness-v1"
-version = "0.1.0"
+name = "iris-agent"
+version = "0.2.0"
 description = "Iris Agent — token-efficient multi-model AI agent harness with configurable budget guardrails and 4-layer local knowledge engine"
+readme = "README.md"
+license = { text = "MIT" }
 requires-python = ">=3.12"
 dependencies = [
     "httpx>=0.27.0",
@@ -15,12 +17,17 @@ dependencies = [
 dev = [
     "pytest>=8.0.0",
 ]
+tui = [
+    "colorama>=0.4.6",
+    "Pygments>=2.17.0",
+]
 
 [project.scripts]
-harness = "harness.cli.app:main"
+iris = "harness.cli.main:main"
+harness = "harness.cli.main:main"
 
 [tool.setuptools.packages.find]
-include = ["harness*"]
+include = ["harness*", "iris*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -1,0 +1,363 @@
+"""Top-level `iris` CLI subcommand dispatcher (Hermes-compatible structure)."""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+from typing import Sequence
+
+from harness import __version__
+from harness.cli.app import HarnessApp
+from harness.config.env_loader import save_env_secret
+from harness.config.manager import ConfigManager
+
+
+def _run_setup(args: argparse.Namespace) -> int:
+    cm = ConfigManager()
+    cm.ensure_dirs()
+    if args.non_interactive:
+        if args.api_key:
+            save_env_secret("OPENROUTER_API_KEY", args.api_key, cm.env_path)
+        if args.model:
+            cm.set("model.default", args.model, save=False)
+        if args.max_input_price is not None:
+            cm.set("budget.max_input_price_per_million", float(args.max_input_price), save=False)
+        if args.max_output_price is not None:
+            cm.set("budget.max_output_price_per_million", float(args.max_output_price), save=False)
+        if args.daily_cap is not None:
+            cm.set("budget.daily_cap_usd", float(args.daily_cap), save=False)
+        if args.ollama is not None:
+            cm.set("providers.ollama.enabled", bool(args.ollama), save=False)
+        if args.skin:
+            cm.set("display.skin", args.skin, save=False)
+        cm.save()
+        print(f"Configured Iris Agent at {cm.config_path}")
+        return 0
+
+    print(f"Iris Agent v{__version__} Setup Wizard")
+    print(f"Config home: {cm.home}")
+    key = input("OpenRouter API key (leave blank to keep current): ").strip()
+    if key:
+        save_env_secret("OPENROUTER_API_KEY", key, cm.env_path)
+        print(f"Saved key to {cm.env_path}")
+    default_m = input(f"Default model [{cm.get('model.default', 'auto')}]: ").strip()
+    if default_m:
+        cm.set("model.default", default_m, save=False)
+    daily_s = input(f"Daily budget cap USD [{cm.get('budget.daily_cap_usd', 0.25)}]: ").strip()
+    if daily_s:
+        cm.set("budget.daily_cap_usd", float(daily_s), save=False)
+    ollama_s = input(f"Enable local Ollama fallback? (y/N) [{'y' if cm.get('providers.ollama.enabled') else 'n'}]: ").strip().lower()
+    if ollama_s in ("y", "yes", "true"):
+        cm.set("providers.ollama.enabled", True, save=False)
+    elif ollama_s in ("n", "no", "false"):
+        cm.set("providers.ollama.enabled", False, save=False)
+    cm.save()
+    print(f"\nSetup complete! Saved {cm.config_path}")
+    return 0
+
+
+def _run_config(args: argparse.Namespace) -> int:
+    cm = ConfigManager()
+    action = (args.action or "show").lower()
+    if action == "show":
+        print(cm.show().rstrip())
+        return 0
+    if action == "path":
+        print(cm.path())
+        return 0
+    if action == "check":
+        issues = cm.check()
+        if not issues:
+            print("Config OK (no issues found).")
+            return 0
+        for issue in issues:
+            print(f"[WARN] {issue}")
+        return 1
+    if action == "get":
+        if not args.key:
+            print("Usage: iris config get <section.key>", file=sys.stderr)
+            return 2
+        print(cm.get(args.key))
+        return 0
+    if action == "set":
+        if not args.key or args.value is None:
+            print("Usage: iris config set <section.key> <value>", file=sys.stderr)
+            return 2
+        val = cm.set(args.key, args.value)
+        print(f"{args.key} = {val!r}")
+        return 0
+    if action == "edit":
+        cm.save() if not cm.config_path.is_file() else None
+        editor = os.environ.get("EDITOR") or ("notepad" if os.name == "nt" else "vi")
+        subprocess.run([editor, str(cm.config_path)], check=False)
+        return 0
+    print(f"Unknown config action '{action}'. Use show|get|set|edit|path|check.", file=sys.stderr)
+    return 2
+
+
+def _run_doctor() -> int:
+    app = HarnessApp()
+    issues = app.config_manager.check()
+    print(f"Iris Agent v{__version__} Doctor")
+    print(f"  Python:        {sys.version.split()[0]}")
+    print(f"  IRIS_HOME:     {app.config_manager.home}")
+    print(f"  Config file:   {app.config_manager.config_path} ({'present' if app.config_manager.config_path.is_file() else 'defaults'})")
+    print(f"  API key:       {app.key_source or 'MISSING (set OPENROUTER_API_KEY in ~/.iris/.env)'}")
+    print(f"  Skills found:  {len(app.list_all_skills())}")
+    print(f"  Config issues: {len(issues)}")
+    for i in issues:
+        print(f"    - {i}")
+    return 1 if issues else 0
+
+
+def _run_gateway(args: argparse.Namespace) -> int:
+    from harness.gateway.service import GatewayServiceManager
+
+    mgr = GatewayServiceManager(iris_home=ConfigManager().home)
+    action = (args.gateway_action or "status").lower()
+    if action == "setup":
+        print(mgr.setup_summary())
+        return 0
+    if action == "status":
+        print(json.dumps(mgr.status(), indent=2))
+        return 0
+    if action == "start":
+        res = mgr.start_daemon()
+        print(json.dumps(res, indent=2))
+        return 0
+    if action == "stop":
+        res = mgr.stop_daemon()
+        print(json.dumps(res, indent=2))
+        return 0
+    if action == "run":
+        asyncio.run(mgr.run_foreground(host=args.host, port=args.port))
+        return 0
+    if action == "send":
+        if not args.platform or not args.target or not args.text:
+            print("Usage: iris gateway send <platform> <target> <text>", file=sys.stderr)
+            return 2
+        res = asyncio.run(mgr.send_message(args.platform, args.target, args.text))
+        print(json.dumps(res, indent=2))
+        return 0
+    print(f"Unknown gateway action '{action}'.", file=sys.stderr)
+    return 2
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="iris",
+        description="Iris Agent — token-efficient multi-model AI agent harness.",
+    )
+    parser.add_argument("--version", "-V", action="store_true", help="Show version and exit")
+    sub = parser.add_subparsers(dest="command", metavar="<command>")
+
+    # chat (default)
+    p_chat = sub.add_parser("chat", help="Start interactive chat or run a single prompt")
+    p_chat.add_argument("-p", "--prompt", default="", help="Run a single prompt non-interactively")
+    p_chat.add_argument("-m", "--model", default=None, help="Model override for this session")
+    p_chat.add_argument("-w", "--workspace", default=None, help="Workspace directory")
+    p_chat.add_argument("--session", default=None, help="Resume or specify session ID")
+    p_chat.add_argument("--tui", action="store_true", default=None, help="Force rich terminal UI")
+    p_chat.add_argument("--no-tui", action="store_true", help="Use plain streaming REPL")
+
+    # setup
+    p_setup = sub.add_parser("setup", help="Interactive setup wizard")
+    p_setup.add_argument("section", nargs="?", default="", help="Optional setup section")
+    p_setup.add_argument("--non-interactive", action="store_true", help="Configure via flags without prompts")
+    p_setup.add_argument("--api-key", default=None)
+    p_setup.add_argument("--model", default=None)
+    p_setup.add_argument("--max-input-price", type=float, default=None)
+    p_setup.add_argument("--max-output-price", type=float, default=None)
+    p_setup.add_argument("--daily-cap", type=float, default=None)
+    p_setup.add_argument("--ollama", action="store_true", default=None)
+    p_setup.add_argument("--skin", default=None)
+
+    # config
+    p_cfg = sub.add_parser("config", help="Manage ~/.iris/config.yaml")
+    p_cfg.add_argument("action", nargs="?", default="show", choices=["show", "get", "set", "edit", "path", "check"])
+    p_cfg.add_argument("key", nargs="?", default=None)
+    p_cfg.add_argument("value", nargs="?", default=None)
+
+    # model
+    p_model = sub.add_parser("model", help="View or switch active model")
+    p_model.add_argument("target", nargs="?", default="")
+
+    # sessions
+    p_sess = sub.add_parser("sessions", help="List, show, export, or delete saved sessions")
+    p_sess.add_argument("action", nargs="?", default="list", choices=["list", "show", "export", "delete"])
+    p_sess.add_argument("session_id", nargs="?", default=None)
+
+    # skills
+    p_sk = sub.add_parser("skills", help="List, inspect, search, or import SKILL.md playbooks")
+    p_sk.add_argument("action", nargs="?", default="list", choices=["list", "show", "search", "import-hermes"])
+    p_sk.add_argument("skill_arg", nargs="?", default="")
+
+    # tools
+    p_tools = sub.add_parser("tools", help="List registered tools")
+    p_tools.add_argument("action", nargs="?", default="list")
+
+    # status / doctor / usage / insights / backup / import-hermes / migrate / version
+    sub.add_parser("status", help="Show agent status summary")
+    sub.add_parser("doctor", aliases=["verify"], help="Verify environment, config, and API key")
+    sub.add_parser("usage", aliases=["insights"], help="Show token usage and budget report")
+
+    p_bk = sub.add_parser("backup", help="Create, list, or restore config/state backups")
+    p_bk.add_argument("action", nargs="?", default="create", choices=["create", "list", "restore"])
+    p_bk.add_argument("label", nargs="?", default="")
+
+    p_imp = sub.add_parser("import-hermes", aliases=["migrate"], help="Import config & skills from ~/.hermes")
+    p_imp.add_argument("--source", default=None, help="Path to Hermes home (default ~/.hermes)")
+
+    sub.add_parser("version", help="Show Iris Agent version")
+
+    # gateway
+    p_gw = sub.add_parser("gateway", help="Manage messaging gateway (Telegram, Slack, Discord, HTTP)")
+    p_gw.add_argument("gateway_action", nargs="?", default="status", choices=["setup", "run", "start", "stop", "status", "send"])
+    p_gw.add_argument("platform", nargs="?", default=None)
+    p_gw.add_argument("target", nargs="?", default=None)
+    p_gw.add_argument("text", nargs="?", default=None)
+    p_gw.add_argument("--host", default=None)
+    p_gw.add_argument("--port", type=int, default=None)
+
+    return parser
+
+
+def _known_commands() -> set[str]:
+    return {
+        "chat",
+        "setup",
+        "config",
+        "model",
+        "sessions",
+        "skills",
+        "tools",
+        "status",
+        "doctor",
+        "verify",
+        "usage",
+        "insights",
+        "backup",
+        "import-hermes",
+        "migrate",
+        "version",
+        "gateway",
+        "-h",
+        "--help",
+        "-V",
+        "--version",
+    }
+
+
+def _launch_chat(app: HarnessApp, *, use_tui: bool | None = None, no_tui: bool = False) -> None:
+    cfg_tui = bool(app.config_manager.get("display.tui", True))
+    want_tui = (not no_tui) and (use_tui if use_tui is not None else cfg_tui)
+    if want_tui and sys.stdin.isatty() and sys.stdout.isatty():
+        try:
+            from harness.cli.tui import IrisTUI
+
+            asyncio.run(IrisTUI(app).run())
+            return
+        except ImportError:
+            pass
+    asyncio.run(app.repl())
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    raw_args = list(sys.argv[1:] if argv is None else argv)
+
+    # Backward compatibility: `harness "/models"` or `iris "fix this bug"`
+    if raw_args and raw_args[0] not in _known_commands():
+        app = HarnessApp()
+        if raw_args[0].startswith("/") or raw_args[0].startswith("!"):
+            print(asyncio.run(app.handle_command(" ".join(raw_args))))
+            return 0
+        res = asyncio.run(app.engine.run_task(" ".join(raw_args), run_librarian=True, await_librarian=True))
+        print(res.answer)
+        print("\n" + app.telemetry.format_report())
+        return 0
+
+    parser = build_parser()
+    args = parser.parse_args(raw_args)
+
+    if args.version or args.command == "version":
+        print(f"Iris Agent v{__version__}")
+        return 0
+
+    if args.command is None:
+        app = HarnessApp()
+        _launch_chat(app)
+        return 0
+
+    if args.command == "chat":
+        ws = Path(args.workspace).expanduser() if args.workspace else None
+        app = HarnessApp(workspace_dir=ws, session_id=args.session, model_override=args.model)
+        if args.session:
+            app.load_session(args.session)
+        if args.prompt:
+            res = asyncio.run(app.engine.run_task(args.prompt, run_librarian=True, await_librarian=True))
+            print(res.answer)
+            return 0
+        _launch_chat(app, use_tui=args.tui, no_tui=bool(args.no_tui))
+        return 0
+
+    if args.command == "setup":
+        return _run_setup(args)
+    if args.command == "config":
+        return _run_config(args)
+    if args.command in ("doctor", "verify"):
+        return _run_doctor()
+    if args.command == "gateway":
+        return _run_gateway(args)
+
+    if args.command in ("import-hermes", "migrate"):
+        cm = ConfigManager()
+        src = Path(args.source).expanduser() if args.source else None
+        res = cm.import_from_hermes(src)
+        print(json.dumps(res, indent=2))
+        return 0
+
+    app = HarnessApp()
+    if args.command == "model":
+        out = asyncio.run(app.handle_command(f"/model {args.target}".strip()))
+        print(out)
+        return 0
+    if args.command == "status":
+        print(asyncio.run(app.handle_command("/status")))
+        return 0
+    if args.command in ("usage", "insights"):
+        print(asyncio.run(app.handle_command("/usage")))
+        return 0
+    if args.command == "tools":
+        print(asyncio.run(app.handle_command(f"/tools {args.action}")))
+        return 0
+    if args.command == "skills":
+        cmd_s = f"/skills {args.action} {args.skill_arg}".strip()
+        print(asyncio.run(app.handle_command(cmd_s)))
+        return 0
+    if args.command == "sessions":
+        if args.action == "export" and args.session_id:
+            if app.load_session(args.session_id):
+                p = app.save_session(app.config.workspace_dir / f"{args.session_id}.md")
+                print(f"Exported to {p}")
+                return 0
+            print(f"Session '{args.session_id}' not found.", file=sys.stderr)
+            return 1
+        cmd_s = f"/sessions {args.action} {args.session_id or ''}".strip()
+        print(asyncio.run(app.handle_command(cmd_s)))
+        return 0
+    if args.command == "backup":
+        cmd_s = f"/backup {args.action} {args.label}".strip()
+        print(asyncio.run(app.handle_command(cmd_s)))
+        return 0
+
+    parser.print_help()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
