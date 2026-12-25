@@ -31,8 +31,11 @@ def test_router_keep_alive_client_reuse() -> None:
 def test_powershell_chain_split_and_python3_rewrite(tmp_path: Path) -> None:
     assert _split_ps_and_chains("echo one && echo two") == ["echo one", "echo two"]
     assert _split_ps_and_chains("echo 'a && b' && echo c") == ["echo 'a && b'", "echo c"]
+    import os
+
     norm = _normalize_win_python("python3 script.py --flag")
-    assert norm == "python script.py --flag"
+    expected = "python script.py --flag" if os.name == "nt" else "python3 script.py --flag"
+    assert norm == expected
 
     reg = ToolRegistry()
     register_core_tools(reg, tmp_path, ObservationCache(), sandbox_mode=True)

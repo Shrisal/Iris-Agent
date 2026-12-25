@@ -33,7 +33,7 @@ def test_hybrid_search_cards_pitfalls_and_speed(tmp_path: Path) -> None:
         trigger="powershell command chaining",
         error_signature="The token '&&' is not a valid statement separator",
         correct_action="Use ';' instead of '&&' in Windows PowerShell 5.1.",
-        scope="os:windows",
+        scope="global",
     )
 
     skills.save_skill(

@@ -19,7 +19,10 @@ class SpendLedger:
         self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.Lock()
-        self._conn = sqlite3.connect(str(self.db_path), check_same_thread=False)
+        self._conn = sqlite3.connect(str(self.db_path), timeout=5.0, check_same_thread=False)
+        self._conn.execute("PRAGMA journal_mode=WAL")
+        self._conn.execute("PRAGMA synchronous=NORMAL")
+        self._conn.execute("PRAGMA busy_timeout=5000")
         self._session_spend: float = 0.0
         self._init_schema()
 
@@ -65,16 +68,21 @@ class SpendLedger:
         cost = max(0.0, float(cost_usd))
         now = time.time() if ts is None else float(ts)
         with self._lock:
-            self._conn.execute(
-                """
-                INSERT INTO spend_ledger
-                    (ts, task_id, model_id, prompt_tokens, completion_tokens, cached_tokens, cost_usd)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
-                """,
-                (now, str(task_id or "default"), model_id, int(prompt_tokens), int(completion_tokens), int(cached_tokens), cost),
-            )
-            self._conn.commit()
-            self._session_spend += cost
+            self._conn.execute("BEGIN IMMEDIATE")
+            try:
+                self._conn.execute(
+                    """
+                    INSERT INTO spend_ledger
+                        (ts, task_id, model_id, prompt_tokens, completion_tokens, cached_tokens, cost_usd)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (now, str(task_id or "default"), model_id, int(prompt_tokens), int(completion_tokens), int(cached_tokens), cost),
+                )
+                self._conn.commit()
+                self._session_spend += cost
+            except Exception:
+                self._conn.rollback()
+                raise
 
     def session_spend(self) -> float:
         with self._lock:

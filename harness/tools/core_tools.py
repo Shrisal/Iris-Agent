@@ -9,6 +9,7 @@ import difflib
 import os
 import re
 import shlex
+import shutil
 import signal
 import subprocess
 import sys
@@ -2799,6 +2800,9 @@ def _try_direct_python_argv(cmd: str) -> list[str] | None:
     stripped = cmd.strip()
     if not stripped:
         return None
+    direct_c = _parse_direct_python_c_argv(stripped)
+    if direct_c is not None:
+        return direct_c
     if os.name != "nt":
         if any(tok in stripped for tok in ("|", ">", "<", "&", ";", "$", "`", "\n")):
             return None
@@ -2809,7 +2813,6 @@ def _try_direct_python_argv(cmd: str) -> list[str] | None:
         if tokens and tokens[0] in ("python", "python3"):
             return [sys.executable, *tokens[1:]]
         return None
-    direct_c = _parse_direct_python_c_argv(stripped)
     if direct_c is not None:
         return direct_c
     if _SHELL_META_RE.search(stripped):
