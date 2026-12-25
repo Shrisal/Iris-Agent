@@ -1,19 +1,68 @@
 # Iris Agent
 
-**Iris Agent** is a token-efficient, multi-model AI agent harness built in Python. It pairs a **Planner + Disposable Executor** loop with a **4-Layer Local Knowledge Engine**, **Workspace X-Ray** context folding, and **configurable budget guardrails** to outperform flat-history agent loops on pass rate, token efficiency, and cost per pass.
+**Iris Agent** is a token-efficient, multi-model AI agent harness with a **Planner + Disposable Executor** loop, **4-Layer Local Knowledge Engine**, **Hermes-compatible CLI & `~/.iris` config**, rich **Terminal UI**, **cross-platform shell support**, and a **multi-platform messaging gateway**.
+
+## Install
+
+### Linux / macOS / WSL2
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Shrisal/Iris-Agent/main/scripts/install.sh | bash
+```
+
+### Windows (PowerShell)
+
+```powershell
+irm https://raw.githubusercontent.com/Shrisal/Iris-Agent/main/scripts/install.ps1 | iex
+```
+
+### From Source
+
+```bash
+git clone https://github.com/Shrisal/Iris-Agent.git
+cd Iris-Agent
+pip install -e ".[dev,tui]"
+```
+
+Requires **Python 3.12+**.
+
+## Quickstart
+
+```bash
+iris setup                    # Interactive setup wizard (~/.iris/config.yaml + .env)
+iris                          # Start interactive TUI (or plain REPL on non-TTY)
+iris chat -p "Fix the tests"  # Run a single prompt non-interactively
+iris doctor                   # Verify environment, config, API key, and skills
+iris import-hermes            # Import compatible config & SKILL.md files from ~/.hermes
+```
 
 ## Key Features
 
-- **Planner + Disposable Executor Loop:** Breaks tasks into concise steps, executes each step in a clean scratchpad, and preserves only verified receipts to minimize quadratic context growth.
-- **4-Layer Local Knowledge Engine (SQLite + FTS5):**
-  - **Scoped Briefing Cards** for fast workspace orientation
-  - **Pitfall Ledger** so solved mistakes are never repeated
-  - **Reusable Skills** extracted from verified runs (and graduated to compiled tools)
-  - **Async Librarian** for cross-round learning
-- **Workspace X-Ray & Context Folding:** Preloads hot files, surfaces AST signatures and static diagnostics, folds verbose tool observations, and keeps prompt caches warm.
-- **Configurable Budget & Spend Guardrails:** Per-token/request/image price ceilings enforced in the billing firewall plus persistent `SpendLedger` circuit breakers for per-task, daily, monthly, and annual spend caps.
-- **Multi-Model Router:** Live OpenRouter catalog discovery, role-based shortlists, retry/backoff with cooldown rotation, SSE streaming, tool-call shim fallback, and optional local Ollama fallback.
-- **Security & Secret Hygiene:** Outbound secret redaction keeps API keys out of LLM prompts, tool outputs, logs, and traces. A sandboxed web firewall guards `web_search` and `web_fetch` against SSRF, malicious redirects, and indirect prompt injection.
+- **Planner + Disposable Executor Loop:** Splits complex tasks into concise steps with isolated scratchpads and verified receipts to minimize quadratic context growth.
+- **4-Layer Local Knowledge Engine (SQLite + FTS5):** Scoped Briefing Cards, Pitfall Ledger, reusable `SKILL.md` playbooks (with compiled tools), and Async Librarian.
+- **Workspace X-Ray & Context Folding:** Hot-file preloading, AST signatures, static diagnostics, threshold observation folding, and `/undo` checkpoints.
+- **Configurable Budget & Spend Guardrails:** Per-token/request/image price ceilings plus persistent `SpendLedger` circuit breakers for task, daily, monthly, and annual caps.
+- **Multi-Model Router:** Live OpenRouter discovery, role-based shortlists, retry/backoff with cooldown rotation, SSE streaming, tool-call shim fallback, and optional local Ollama fallback.
+- **Interactive Terminal UI (`IrisTUI`):** 5 color themes (`iris`, `midnight`, `matrix`, `amber`, `mono`), markdown & syntax highlighting, live status bar, command palette (`/palette`), and `!cmd` bang-shell.
+- **Cross-Platform Shell & Security:** Native Windows PowerShell and POSIX `bash`/`sh` execution with workspace confinement, secret redaction (`SecretRedactor`), and `WebFirewall` (SSRF, redirect validation, prompt-injection sanitization).
+- **Messaging Gateway (`iris gateway`):** Telegram, Slack, Discord, and local HTTP webhook server with isolated per-chat sessions, allowlists, and optional bearer-token auth.
+
+## CLI & Slash Commands
+
+| Command | Description |
+| :--- | :--- |
+| `iris` / `iris chat` | Interactive chat (TUI in TTY, streaming REPL otherwise) |
+| `iris setup` | Interactive setup wizard (`--non-interactive` supported) |
+| `iris config [show\|get\|set\|edit\|path\|check]` | Manage `~/.iris/config.yaml` |
+| `iris model [id\|auto]` | View or switch the active model |
+| `iris sessions [list\|show\|export\|delete]` | Manage saved sessions |
+| `iris skills [list\|show\|search\|import-hermes]` | Manage `SKILL.md` playbooks |
+| `iris status` / `iris doctor` / `iris usage` | Diagnostics, config check, and token/budget report |
+| `iris backup [create\|list\|restore]` | Snapshot or restore `~/.iris` |
+| `iris import-hermes` (`migrate`) | Import config & skills from `~/.hermes` |
+| `iris gateway [setup\|run\|start\|stop\|status\|send]` | Manage messaging gateway |
+
+See [`docs/COMMANDS.md`](docs/COMMANDS.md), [`docs/CONFIGURATION.md`](docs/CONFIGURATION.md), [`docs/GATEWAY.md`](docs/GATEWAY.md), and [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for full details.
 
 ## Cross-Model Benchmark Results (`v29`)
 
@@ -31,57 +80,12 @@ Head-to-head evaluation against **Hermes Baseline** (flat-history ReAct agent us
 - **`3.54x` better Cost/Pass** (`$0.00366` vs. `$0.01297`)
 - **Three `9/9 (100%)` Clean Sweeps** (`Qwen MoE`, `DeepSeek`, `Compact 24B-32B`)
 
-## Installation
-
-Requires **Python 3.12+**.
-
-```bash
-git clone https://github.com/Shrisal/Iris-Agent.git
-cd Iris-Agent
-pip install -e ".[dev]"
-```
-
-## Configuration
-
-Create a local `.env` file (ignored by Git) with your OpenRouter API key:
-
-```env
-OPENROUTER_API_KEY=your_api_key_here
-```
-
-Runtime policies — including price ceilings (`max_input_price_per_million`, `max_output_price_per_million`), spend circuit breakers (`single_task_cap_usd`, `daily_cap_usd`, `monthly_hard_cap_usd`, `annual_budget_usd`), and optional local Ollama fallback (`enable_ollama_fallback`) — are configured in [`harness/config/settings.py`](harness/config/settings.py).
-
-## CLI Usage
-
-```bash
-# Start interactive CLI
-harness
-
-# Run a single task from the command line
-harness "Inspect the test suite and fix failing assertions"
-```
-
-Useful interactive commands inside `harness>`:
-`/models`, `/model <id|auto>`, `/preflight`, `/budget`, `/usage`, `/context`, `/knowledge`, `/pitfalls`, `/skills`, `/learn`, `/forget`, `/undo`, `/clear`, `/exit`
-
 ## Running Tests
 
 ```bash
 python -m pytest -q
 ```
 
-## Project Layout
+## License
 
-```text
-harness/
-  cli/         # Interactive CLI & REPL
-  config/      # Settings and .env loader
-  context/     # X-Ray, folding, checkpoints, session thread, secret redactor
-  core/        # Engine, planner, executor, triage, profiles
-  knowledge/   # SQLite+FTS5 store, briefing cards, pitfalls, skills, librarian
-  router/      # Catalog discovery, billing firewall, pacing, tool shim, Ollama client
-  telemetry/   # Token/latency tracker and persistent spend ledger
-  tools/       # Core file/shell/edit tools, AST guards, web firewall & web tools
-benchmarks/    # Cross-model benchmark matrix & Hermes baseline runner
-tests/         # Offline unit test suite
-```
+[MIT](LICENSE)

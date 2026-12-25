@@ -8,6 +8,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import Enum
+import os
+
+
+def _platform_shell_label() -> str:
+    return "Windows (PowerShell)" if os.name == "nt" else "POSIX (bash/sh)"
 
 
 class ProfileName(str, Enum):
@@ -76,7 +81,7 @@ PROFILES: dict[ProfileName, SpecialistProfile] = {
             {"read_files", "search_files", "write_file", "edit_file", "run_command", "web_search", "web_fetch", "expand_observation", "load_capability_group"}
         ),
         system_directive=(
-            "You are the Builder specialist on Windows (PowerShell). Batch independent calls in parallel. "
+            f"You are the Builder specialist on {_platform_shell_label()}. Batch independent calls in parallel. "
             + _LOCAL_FIRST_RULE
             + _SILENT_PATCH_RULE
             + "When verified, respond directly with NO tool calls. "

@@ -10,6 +10,7 @@ temperature (0.2), arena jail, and tools — but WITHOUT:
 from __future__ import annotations
 
 import json
+import os
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -89,8 +90,9 @@ class HermesBaselineAgent:
     async def run_task(self, user_request: str) -> BaselineResult:
         t0 = time.perf_counter()
         memory_text = self.memory_path.read_text(encoding="utf-8") if self.memory_path.is_file() else ""
+        shell_label = "Windows (PowerShell)" if os.name == "nt" else "POSIX (bash/sh)"
         sys_prompt = (
-            "You are a helpful coding assistant on Windows (PowerShell). "
+            f"You are a helpful coding assistant on {shell_label}. "
             "Use the provided tools to inspect files, run commands, search the web, and solve the task. "
             "When completely done, call `final_answer` (or reply with a concise final answer)."
         )

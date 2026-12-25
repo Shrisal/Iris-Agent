@@ -2796,10 +2796,18 @@ def _parse_direct_python_c_argv(stripped: str) -> list[str] | None:
 
 def _try_direct_python_argv(cmd: str) -> list[str] | None:
     """Return direct `[sys.executable, ...]` argv if cmd is a pure Python/pytest invocation."""
-    if os.name != "nt":
-        return None
     stripped = cmd.strip()
     if not stripped:
+        return None
+    if os.name != "nt":
+        if any(tok in stripped for tok in ("|", ">", "<", "&", ";", "$", "`", "\n")):
+            return None
+        try:
+            tokens = shlex.split(stripped)
+        except ValueError:
+            return None
+        if tokens and tokens[0] in ("python", "python3"):
+            return [sys.executable, *tokens[1:]]
         return None
     direct_c = _parse_direct_python_c_argv(stripped)
     if direct_c is not None:
@@ -2825,6 +2833,27 @@ def _try_direct_python_argv(cmd: str) -> list[str] | None:
     return None
 
 
+_ABS_POSIX_PATH_RE = re.compile(r"(?:^|[\s'\"=])(/(?:[A-Za-z0-9._-]+)(?:/[A-Za-z0-9._-]+)*)")
+
+
+def _check_posix_outside_paths(cmd: str, workspace_dir: Path) -> str | None:
+    """Block absolute POSIX paths outside workspace_dir (allowing /tmp and /dev/null)."""
+    ws_resolved = workspace_dir.resolve()
+    for match in _ABS_POSIX_PATH_RE.findall(cmd):
+        cleaned = match.rstrip("',;)\"")
+        if cleaned == "/dev/null" or cleaned.startswith("/tmp/") or cleaned == "/tmp":
+            continue
+        # Skip short CLI flags or common regex/url fragments already handled
+        if "://" in cmd and f"://{cleaned}" in cmd:
+            continue
+        try:
+            cand = Path(cleaned).resolve()
+            cand.relative_to(ws_resolved)
+        except (ValueError, OSError):
+            return f"Blocked: absolute path '{cleaned}' is outside sandbox workspace."
+    return None
+
+
 def _check_sandbox_command(cmd: str, workspace_dir: Path) -> str | None:
     """Return a block reason string if cmd violates arena confinement or network guardrails."""
     # Block parent directory traversal
@@ -2845,6 +2874,10 @@ def _check_sandbox_command(cmd: str, workspace_dir: Path) -> str | None:
             cand.relative_to(ws_resolved)
         except (ValueError, OSError):
             return f"Blocked: absolute path '{cleaned}' is outside sandbox workspace."
+    if os.name != "nt":
+        posix_block = _check_posix_outside_paths(cmd, ws_resolved)
+        if posix_block is not None:
+            return posix_block
     return None
 
 
@@ -4135,7 +4168,7 @@ def register_core_tools(
 
     async def run_command(commands: list[str], timeout_sec: int = 30) -> str:
         results: list[str] = []
-        shell = "powershell" if os.name == "nt" else "sh"
+        shell = "powershell" if os.name == "nt" else (shutil.which("bash") or "sh")
         child_env = _build_scrubbed_env(ws, scrubber)
         eff_timeout = max(1, min(int(timeout_sec), 120))
         for cmd in commands:
@@ -4175,7 +4208,7 @@ def register_core_tools(
     registry.register(
         ToolSpec(
             name="run_command",
-            description="Run PowerShell commands in batch.",
+            description="Run shell commands in batch (PowerShell on Windows, bash/sh on POSIX).",
             parameters={
                 "type": "object",
                 "properties": {
