@@ -1,0 +1,18 @@
+services:
+  iris:
+    build: .
+    image: ghcr.io/shrisal/iris-agent:latest
+    container_name: iris-agent
+    ports:
+      - "8788:8788"
+    volumes:
+      - iris_data:/home/iris/.iris
+      - ./:/workspace
+    environment:
+      - OPENROUTER_API_KEY=${OPENROUTER_API_KEY:-}
+      - IRIS_UI_TOKEN=${IRIS_UI_TOKEN:-}
+    command: ["ui", "--host", "0.0.0.0", "--port", "8788"]
+    restart: unless-stopped
+
+volumes:
+  iris_data:
